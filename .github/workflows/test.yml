@@ -1,0 +1,25 @@
+# CI: setiap push dan pull request → unit test itinerary, build website, lalu uji asap di Chromium (mode demo + mock Supabase).
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Unit test itinerary
+        run: node tests/planner.test.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: node deploy.mjs
+      - run: node tests/smoke.mjs
+      - run: node tests/smoke.mjs --mock

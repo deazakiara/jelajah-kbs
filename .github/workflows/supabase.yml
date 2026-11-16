@@ -1,0 +1,52 @@
+# Terapkan migrasi database dan deploy edge function Kobi ke Supabase setiap folder supabase/ berubah.
+# Secrets  : SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, (opsional) GEMINI_API_KEY / ANTHROPIC_API_KEY
+# Variables: SUPABASE_PROJECT_REF, (opsional) SITE_URL untuk ALLOWED_ORIGINS
+name: Supabase
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/supabase.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: supabase
+  cancel-in-progress: false
+
+jobs:
+  supabase:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Hubungkan project
+        run: supabase link --project-ref "$PROJECT_REF"
+
+      - name: Migrasi database
+        run: supabase db push
+
+      - name: Secret Kobi (bila ada)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          args=()
+          [ -n "$GEMINI_API_KEY" ] && args+=("GEMINI_API_KEY=$GEMINI_API_KEY")
+          [ -n "$ANTHROPIC_API_KEY" ] && args+=("ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY")
+          [ -n "$SITE_URL" ] && args+=("ALLOWED_ORIGINS=$SITE_URL")
+          if [ ${#args[@]} -gt 0 ]; then supabase secrets set --project-ref "$PROJECT_REF" "${args[@]}"; else echo "Tidak ada secret Kobi; Kobi tetap mode offline."; fi
+
+      - name: Deploy edge function Kobi
+        run: supabase functions deploy kobi --project-ref "$PROJECT_REF"
