@@ -42,10 +42,17 @@ const st = {
   user: null, filter: 'semua', sel: null, tab: 'peta', night: false, zoom: 140,
   closedZones: new Set(), closedEdges: new Set(), closedPois: new Set(),
   verified: new Set([...ZONES.filter(z => z.verified).map(z => 'z:' + z.id), ...POIS.filter(p => p.verified).map(p => 'p:' + p.id)]),
-  log: [], route: null, plan: null, avoidStairs: false, reminders: new Set(), chat: [], kobiBusy: false,
+  log: [], route: null, plan: null, trip: null, crowd: {}, avoidStairs: false, reminders: new Set(), chat: [], kobiBusy: false,
   planner: { interests: new Set(['anak', 'langka']), minutes: 120 },
 };
 ZONES.forEach(z => { if (z.status === 'tutup') st.closedZones.add(z.id); });
+
+// ---------- tingkat keramaian (diisi pengelola lewat konsol, dibaca pengunjung) ----------
+const CROWD = [{ k: 0, label: 'Sepi', hint: 'lengang, tanpa antre' }, { k: 1, label: 'Sedang', hint: 'cukup ramai, masih nyaman' }, { k: 2, label: 'Ramai', hint: 'mulai antre' }, { k: 3, label: 'Padat', hint: 'antre panjang, sebaiknya ke tempat lain dulu' }];
+const CROWD_TTL = 3 * 3600e3; // laporan lebih dari 3 jam dianggap kedaluwarsa dan tidak ditampilkan
+const wibMinOf = ms => { const d = new Date(ms + 7 * 3600e3); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+function crowdOf(id) { const c = st.crowd[id]; return c && Date.now() - c.at < CROWD_TTL && CROWD[c.lvl] ? c : null; }
+function crowdPill(id, withTime = true) { const c = crowdOf(id); if (!c) return ''; return `<span class="pill crowd c${c.lvl}" title="Keramaian dilaporkan petugas pukul ${hhmm(wibMinOf(c.at))}">${ICO('users')}${CROWD[c.lvl].label}${withTime ? `<small>· ${hhmm(wibMinOf(c.at))}</small>` : ''}</span>`; }
 
 // ---------- time (WIB) ----------
 function wib() { const d = new Date(Date.now() + 7 * 3600e3); return { h: d.getUTCHours(), m: d.getUTCMinutes(), day: d.getUTCDay(), date: d.getUTCDate(), month: d.getUTCMonth(), min: d.getUTCHours() * 60 + d.getUTCMinutes() }; }
@@ -102,20 +109,21 @@ function parseActions(text) {
 }
 function kobiData() {
   const n = wib();
-  const zones = ZONES.filter(z => z.cat !== 'staf').map(z => { const w = walk(target('z', z.id)); return `${z.id} | ${z.name} | ${CAT[z.cat].label} | ${z.price} | ${st.closedZones.has(z.id) ? 'TUTUP SEMENTARA' : z.status === 'cek' ? 'status perlu dicek' : 'buka'} | ${w.ok ? w.min + ' mnt jalan (' + fmtD(w.m) + ')' : 'jalur tertutup'} | satwa: ${(z.animals || []).map(a => AMAP[a] && AMAP[a].name).filter(Boolean).join(', ') || '-'} | ${z.desc} ${z.tips || ''}`; }).join('\n');
+  const zones = ZONES.filter(z => z.cat !== 'staf').map(z => { const w = walk(target('z', z.id)); return `${z.id} | ${z.name} | ${CAT[z.cat].label} | ${z.price} | ${st.closedZones.has(z.id) ? 'TUTUP SEMENTARA' : z.status === 'cek' ? 'status perlu dicek' : 'buka'} | ${w.ok ? w.min + ' mnt jalan (' + fmtD(w.m) + ')' : 'jalur tertutup'} | satwa: ${(z.animals || []).map(a => AMAP[a] && AMAP[a].name).filter(Boolean).join(', ') || '-'} | ${(c => c ? 'keramaian ' + CROWD[c.lvl].label + ' (lapor petugas ' + hhmm(wibMinOf(c.at)) + ')' : 'keramaian belum dilaporkan')(crowdOf(z.id))} | ${z.desc} ${z.tips || ''}`; }).join('\n');
   const pois = POIS.map(p => { const w = walk(target('p', p.id)); return `${p.id} | ${p.name} | ${POI_T[p.type].label} | ${w.min} mnt jalan (${fmtD(w.m)}) | ${st.closedPois.has(p.id) ? 'TUTUP' : 'tersedia'}${p.verified ? '' : ' | lokasi belum diverifikasi'}`; }).join('\n');
   const animals = DATA.animals.map(a => `${a.name} (${a.en}; ${a.latin}; IUCN ${a.iucn}) di zona ${a.zone}: ${a.fact}`).join('\n');
   const sched = DATA.schedule.map(s => `${s.t} ${s.title} di ${ZMAP[s.zone].name} [zona ${s.zone}] (${s.note})`).join('\n');
   const T = DATA.tickets;
   const tk = [...T.entry.map(e => `${e.label}: ${e.price} ${e.note}`), ...T.bundles.map(b => `Paket ${b.code} ${b.price}: ${b.items}`), ...T.rides.map(r => `${r.label}: ${r.price}`), ...T.parking.map(r => `Parkir ${r.label}: ${r.price}`), T.asOf, 'Pembayaran hanya non-tunai: QRIS dan Brizzi.'].join('\n');
   const closedE = [...st.closedEdges].map(e => e === 'jembatan' ? 'Jembatan Cinta' : e).join(', ');
-  return `LOKASI PENGGUNA: ${st.user ? st.user.name + ' (dari QR)' : 'belum memindai QR; anggap dari Pintu Utama'}\nWAKTU SEKARANG: ${DAYS[n.day]} ${hhmm(n.min)} WIB. Jam buka KBS 08.00–16.00 setiap hari.\n${closedE ? 'JALUR DITUTUP: ' + closedE + '\n' : ''}${st.plan ? 'RENCANA AKTIF: ' + st.plan.stops.map(s => ZMAP[s.id].name).join(' → ') + '\n' : ''}\nZONA (id | nama | kategori | harga | status | jarak dari pengguna | satwa | info):\n${zones}\n\nFASILITAS (id | nama | jenis | jarak | status):\n${pois}\n\nSATWA:\n${animals}\n\nJADWAL (contoh, dikelola pengelola):\n${sched}\n\nTIKET:\n${tk}\n\nKONTAK: ${DATA.meta.contact.phone}, Instagram ${DATA.meta.contact.ig}, ${DATA.meta.contact.web}. Alamat: ${DATA.meta.address}.`;
+  return `LOKASI PENGGUNA: ${st.user ? st.user.name + (st.user.src ? ' (ditandai pengguna: sudah sampai)' : ' (dari QR)') : 'belum memindai QR; anggap dari Pintu Utama'}\nWAKTU SEKARANG: ${DAYS[n.day]} ${hhmm(n.min)} WIB. Jam buka KBS 08.00–16.00 setiap hari.\n${closedE ? 'JALUR DITUTUP: ' + closedE + '\n' : ''}${st.plan ? 'RENCANA AKTIF: ' + st.plan.stops.map(s => ZMAP[s.id].name).join(' → ') + '\n' : ''}\nZONA (id | nama | kategori | harga | status | jarak dari pengguna | satwa | keramaian | info):\n${zones}\n\nFASILITAS (id | nama | jenis | jarak | status):\n${pois}\n\nSATWA:\n${animals}\n\nJADWAL (contoh, dikelola pengelola):\n${sched}\n\nTIKET:\n${tk}\n\nKONTAK: ${DATA.meta.contact.phone}, Instagram ${DATA.meta.contact.ig}, ${DATA.meta.contact.web}. Alamat: ${DATA.meta.address}.`;
 }
 const KOBI_RULES = `Kamu adalah Kobi, pemandu wisata AI di aplikasi Jelajah KBS (Kebun Binatang Surabaya). Maskotmu komodo ramah bertopi ranger.
 Aturan:
 - Jawab dalam Bahasa Indonesia yang hangat dan ringkas, maksimal 90 kata. Boleh pakai poin pendek dengan tanda "-".
 - Gunakan HANYA DATA di bawah. Jika informasinya tidak ada, katakan belum tersedia dan sarankan bertanya ke Pusat Informasi atau petugas. Jangan mengarang harga, jadwal, lokasi, atau fakta satwa.
 - Untuk pertanyaan "terdekat", pilih berdasarkan jarak jalan kaki pada DATA, dan lewati yang TUTUP.
+- Untuk pertanyaan keramaian (ramai/sepi/antre), pakai kolom keramaian. Jika belum dilaporkan, katakan belum ada laporan petugas, jangan menebak.
 - Jika relevan, ingatkan untuk tidak memberi makan satwa di luar program feeding resmi.
 - Jika jawabanmu menyebut tempat, akhiri dengan SATU baris persis: AKSI: lihat=<id>[,<id>]; rute=<id>
   Gunakan id dari kolom pertama DATA. Maksimal 3 lihat dan 1 rute; isi rute hanya jika pengguna ingin ke sana atau bertanya arah/lokasi. Tidak ada teks apa pun setelah baris AKSI.`;
@@ -135,6 +143,13 @@ function localKobi(q) {
     st.planner.interests = ints; st.planner.minutes = dm ? Math.min(300, +dm[1] * 60) : 120;
     const stops = plan({ interests: ints, minutes: st.planner.minutes, access: st.avoidStairs });
     return { text: `Ini rute ${st.planner.minutes / 60} jam dari ${startName()}:\n${stops.map((x, i) => `${i + 1}. ${ZMAP[x.id].name}`).join('\n')}\nUrutannya sudah memperhitungkan jarak jalan kaki dan waktu kembali ke pintu keluar.`, actions: [{ type: 'plan' }] };
+  }
+  if (/(ramai|rame|sepi|keramaian|padat|antri|antre|penuh|berdesak)/.test(s)) {
+    const rep = ZONES.filter(z => z.cat !== 'staf').map(z => ({ z, c: crowdOf(z.id) })).filter(x => x.c);
+    if (!rep.length) return { text: 'Petugas belum melaporkan keramaian dalam 3 jam terakhir. Biasanya paling ramai di akhir pekan pukul 10.00–13.00, terutama di Plaza Tengah, Kids Zoo, dan dekat Pintu Utama.', actions: [] };
+    const busy = rep.filter(x => x.c.lvl >= 2).sort((a, b) => b.c.lvl - a.c.lvl), calm = rep.filter(x => x.c.lvl <= 1).sort((a, b) => a.c.lvl - b.c.lvl);
+    const line = x => `- ${x.z.name}: ${CROWD[x.c.lvl].label} (${hhmm(wibMinOf(x.c.at))})`;
+    return { text: `Laporan keramaian dari petugas:\n${[...busy, ...calm].slice(0, 7).map(line).join('\n')}${calm.length ? `\nKalau mau yang lebih lengang, coba ${calm[0].z.name} dulu.` : ''}`, actions: calm.slice(0, 2).map(x => ({ type: 'lihat', t: target('z', x.z.id) })) };
   }
   if (/(jam|buka|tutup|operasional)/.test(s)) return { text: `KBS buka setiap hari pukul 08.00–16.00 WIB, termasuk libur nasional. Sekarang ${isOpenNow() ? 'sedang buka' : 'sedang tutup'}.`, actions: [] };
   if (/(tiket|harga|bayar|qris|tunai|cash|paket|htm|biaya)/.test(s)) return { text: 'Tiket masuk Rp15.000 flat setiap hari, anak di bawah 85 cm gratis. Pembayaran hanya non-tunai (QRIS & Brizzi).\n- Paket E Rp20.000: masuk + Kids Zoo\n- Paket B Rp45.000: + Aquanoctudio\n- Paket A Rp65.000: + Animal Edutainment\nDetail lengkap ada di tab Tiket.', actions: [] };

@@ -16,20 +16,22 @@ Prototype lomba oleh Kelompok Gass poll · 2026.
 | _isi nama_ | _isi NIM_ | _mis. UI/UX & Figma_ |
 | _isi nama_ | _isi NIM_ | _mis. riset lapangan & data KBS_ |
 
-## Progress fitur (per 12 November 2026)
+## Progress fitur (per 16 November 2026)
 
-17 dari 22 item selesai, 3 sebagian, 2 belum.
+21 dari 25 item selesai, 2 sebagian, 2 belum.
 
 ### Pengunjung
 
 | Fitur | Status | Catatan |
 |---|---|---|
-| Peta 3D interaktif | Selesai | Three.js, 33 zona, 25 model satwa GLB |
+| Peta 3D interaktif | Selesai | Three.js, 33 zona, 25 model satwa GLB + model 3D satwa Aquanoctudio & reptil; viewer satwa bisa diperbesar |
 | Scan QR → posisi langsung di peta | Selesai | 5 titik QR, kartu siap cetak di `assets/qr/` |
 | Cari satwa & fasilitas | Selesai | 48 satwa, 28 fasilitas |
-| Rute jalan kaki | Selesai | Dijkstra, bisa hindari tangga & jalur yang ditutup |
+| Rute jalan kaki | Selesai | Dijkstra, bisa hindari tangga & jalur yang ditutup; panah arah di jalur, rute pergi-pulang dipisah; tombol "Sudah sampai" |
 | Pemandu AI Kobi | Selesai | Jawaban lokal + AI (Gemini/Claude) lewat edge function, kuota 30/akun/hari |
 | Itinerary otomatis | Selesai | Rombongan, durasi, usia wahana, satwa favorit; OPTW + Iterated Local Search (`docs/ITINERARY.md`) |
+| Itinerary berjalan | Selesai | Tombol "Selesai di A, lanjut ke B" per zona; lokasi pengunjung ikut pindah, bisa lewati zona, progres tersimpan |
+| Info keramaian | Selesai | Sepi/Sedang/Ramai/Padat di peta, halaman zona, itinerary, dan jawaban Kobi |
 | Jadwal feeding & pertunjukan | Selesai | Pengingat selama tab terbuka |
 | Akun pengunjung | Selesai | Favorit, paspor stamp, rencana tersimpan, survei kepuasan |
 | Daftar, login email, lupa password | Selesai | Supabase Auth |
@@ -42,6 +44,7 @@ Prototype lomba oleh Kelompok Gass poll · 2026.
 | Buka/tutup zona, fasilitas, jalur | Selesai | Realtime ke HP pengunjung |
 | Verifikasi titik lokasi | Selesai | |
 | Jadwal & pengumuman | Selesai | Pengumuman realtime |
+| Input keramaian per zona | Selesai | Konsol → Keramaian, realtime ke pengunjung, laporan kedaluwarsa setelah 3 jam |
 | Dasbor analitik + riwayat perubahan | Selesai | Scan QR per hari, titik terpopuler, rating survei |
 | Ubah konten zona/satwa/QR dari konsol | Belum | Sementara lewat Supabase Table Editor |
 
@@ -49,7 +52,7 @@ Prototype lomba oleh Kelompok Gass poll · 2026.
 
 | Item | Status | Catatan |
 |---|---|---|
-| Backend Supabase | Sebagian | Skema, RLS, seed, edge function Kobi selesai & teruji; migrasi ke project production berjalan |
+| Backend Supabase | Selesai | Skema, RLS, seed, edge function Kobi selesai & teruji; migrasi sudah diterapkan ke project production |
 | CI/CD GitHub Actions | Sebagian | 4 workflow siap (lihat bagian CI/CD); tinggal isi Secrets & setup server |
 | Pengujian otomatis | Selesai | 33 unit test itinerary, smoke test Playwright 2 mode, uji RLS |
 | Wireframe lo-fi & prototype login (Figma) | Selesai | |
