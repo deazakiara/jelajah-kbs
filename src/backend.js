@@ -23,6 +23,8 @@ const authMsg = error => {
   if (/invalid login credentials/i.test(m)) return 'Email atau kata sandi salah.';
   if (/email not confirmed/i.test(m)) return 'Email belum dikonfirmasi. Buka tautan di email pendaftaran dulu.';
   if (/already registered|already been registered|user already exists/i.test(m)) return 'Email ini sudah terdaftar. Silakan masuk.';
+  const wait = m.match(/only request this after (\d+) seconds?/i); if (wait) return `Tunggu ${wait[1]} detik sebelum minta kode baru.`;
+  if (/token has expired|otp.*expired|invalid.*(token|otp)|token.*invalid/i.test(m)) return 'Kode salah atau sudah kedaluwarsa. Cek lagi kodenya, atau kirim ulang kode.';
   if (/rate limit|too many/i.test(m)) return 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.';
   if (/password/i.test(m) && /least|short|weak/i.test(m)) return 'Kata sandi terlalu lemah. Pakai minimal 8 karakter.';
   if (/fetch|network|failed to/i.test(m)) return 'Tidak bisa terhubung ke server. Periksa koneksi internet.';
@@ -38,7 +40,7 @@ BE.profileFor = async user => {
 };
 BE.signIn = async (email, password) => {
   const { data, error } = await BE.sb.auth.signInWithPassword({ email, password });
-  if (error) return { error: authMsg(error) };
+  if (error) return { error: authMsg(error), unconfirmed: /email not confirmed/i.test(String(error.message || '')) };
   const sess = await BE.profileFor(data.user); await BE.pullUser(sess.email); return { sess };
 };
 BE.signUp = async (name, email, password) => {
@@ -47,6 +49,18 @@ BE.signUp = async (name, email, password) => {
   if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) return { error: 'Email ini sudah terdaftar. Silakan masuk.', field: 'email' };
   if (!data.session) return { confirm: true };
   const sess = await BE.profileFor(data.user); await BE.pullUser(sess.email); return { sess };
+};
+// Verifikasi email dengan kode (OTP) yang dikirim Supabase Auth lewat SMTP sendiri.
+// Template email "Confirm signup" memakai {{ .Token }}, jadi pengguna mengetik kode, bukan membuka tautan.
+BE.verifyCode = async (email, token) => {
+  let r = await BE.sb.auth.verifyOtp({ email, token, type: 'email' });
+  if (r.error) { const r2 = await BE.sb.auth.verifyOtp({ email, token, type: 'signup' }); if (!r2.error) r = r2; }
+  if (r.error || !r.data || !r.data.session) return { error: r.error ? authMsg(r.error) : 'Verifikasi gagal. Coba lagi.' };
+  const sess = await BE.profileFor(r.data.user); await BE.pullUser(sess.email); return { sess };
+};
+BE.resendCode = async email => {
+  const { error } = await BE.sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: location.origin + location.pathname } });
+  return error ? { error: authMsg(error) } : {};
 };
 BE.signOut = () => BE.sb.auth.signOut().catch(e => beWarn('keluar', e));
 BE.forgot = async email => {

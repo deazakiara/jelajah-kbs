@@ -2,7 +2,7 @@
 (function () {
   const now = () => new Date().toISOString();
   const db = window.__mockdb = {
-    seq: 100, calls: [], session: null, listeners: [], channels: [],
+    seq: 100, calls: [], session: null, listeners: [], channels: [], requireConfirm: true,
     users: [
       { id: 'u-visitor', email: 'pengunjung@jelajah.id', password: 'jelajah1916', name: 'Pengunjung Demo' },
       { id: 'u-admin', email: 'admin@kbs.id', password: 'jelajah1916', name: 'Admin KBS' },
@@ -64,15 +64,25 @@
       signInWithPassword: async ({ email, password }) => {
         const u = db.users.find(x => x.email === email && x.password === password);
         if (!u) return { data: {}, error: { message: 'Invalid login credentials' } };
+        if (u.confirmed === false) return { data: {}, error: { message: 'Email not confirmed' } };
         db.session = { user: { id: u.id, email: u.email, user_metadata: { name: u.name } } };
         return { data: { user: db.session.user, session: db.session }, error: null };
       },
       signUp: async ({ email, password, options }) => {
         if (db.users.some(u => u.email === email)) return { data: { user: { identities: [] } }, error: null };
         const u = { id: 'u-' + (++db.seq), email, password, name: options.data.name }; db.users.push(u); db.tables.profiles.push({ id: u.id, name: u.name, role: 'pengunjung' });
+        if (db.requireConfirm) { u.confirmed = false; u.code = '123456'; db.calls.push({ auth: 'signup', email }); return { data: { user: { id: u.id, email, identities: [{}] }, session: null }, error: null }; }
         db.session = { user: { id: u.id, email, user_metadata: { name: u.name } } };
         return { data: { user: { ...db.session.user, identities: [{}] }, session: db.session }, error: null };
       },
+      verifyOtp: async ({ email, token, type }) => {
+        db.calls.push({ auth: 'verify', email, type });
+        const u = db.users.find(x => x.email === email);
+        if (!u || u.code !== token) return { data: {}, error: { message: 'Token has expired or is invalid' } };
+        u.confirmed = true; db.session = { user: { id: u.id, email: u.email, user_metadata: { name: u.name } } };
+        return { data: { user: db.session.user, session: db.session }, error: null };
+      },
+      resend: async ({ type, email }) => { db.calls.push({ auth: 'resend', type, email }); return { error: null }; },
       signOut: async () => { db.session = null; return { error: null }; },
       resetPasswordForEmail: async email => { db.calls.push({ auth: 'reset', email }); return { error: null }; },
       signInWithOAuth: async () => ({ error: { message: 'Unsupported provider: provider is not enabled' } }),

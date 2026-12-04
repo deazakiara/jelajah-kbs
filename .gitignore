@@ -6,3 +6,4 @@ dist/
 tools/*.png
 supabase/.temp/
 supabase/.branches/
+jelajah.config.json

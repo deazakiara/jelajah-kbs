@@ -143,6 +143,24 @@ await page.click('#sch-save'); await wait(500);
 if (MOCK) check('jadwal disimpan lewat RPC', await hasCall(c => c.rpc === 'replace_schedule' && c.args.items.length >= 1));
 await page.click('.anav [data-page="lokasi"]'); await wait(300); await page.locator('[data-ver]').first().click(); await wait(500);
 if (MOCK) check('verifikasi lokasi tersimpan', await hasCall(c => c.t === 'item_status' && 'verified' in (c.payload || {})));
+if (MOCK) {
+  // daftar akun baru → kode verifikasi dari email → masuk
+  await page.click('#adm-logout'); await page.waitForSelector('#v-landing:not([hidden])', { timeout: T });
+  await page.locator('[data-auth="daftar"]').first().click(); await page.waitForSelector('#authform');
+  await page.fill('#name', 'Uji Verifikasi'); await page.fill('#email', 'uji@contoh.id'); await page.fill('#pass', 'rahasia123'); await page.check('#agree');
+  await page.click('#authform [type=submit]'); await page.waitForSelector('#otp', { timeout: T });
+  check('daftar → layar kode verifikasi', /uji@contoh\.id/.test(await page.textContent('#auth-sub')) && await hasCall(c => c.auth === 'signup'));
+  await page.fill('#otp', '000000'); await page.click('#otpform [type=submit]'); await wait(300);
+  check('kode salah ditolak', /kedaluwarsa|salah/i.test(await page.textContent('#m-otp')));
+  await page.fill('#otp', '123456'); await page.click('#otpform [type=submit]'); await page.waitForSelector('#v-app:not([hidden])', { timeout: T });
+  check('kode benar → akun aktif & masuk', await visible('#v-app') && await hasCall(c => c.auth === 'verify' && c.email === 'uji@contoh.id'));
+  // akun yang belum verifikasi lalu mencoba masuk → diarahkan ke layar kode + kirim ulang
+  await page.evaluate(() => { __mockdb.users.push({ id: 'u-x', email: 'belum@contoh.id', password: 'rahasia123', name: 'Belum', confirmed: false, code: '654321' }); });
+  await page.click('#btn-avatar'); await page.click('#acct-menu [data-m="out"]'); await page.waitForSelector('#v-landing:not([hidden])', { timeout: T });
+  await page.locator('[data-auth="masuk"]').first().click(); await page.waitForSelector('#authform');
+  await login('belum@contoh.id', 'rahasia123'); await page.waitForSelector('#otp', { timeout: T }); await wait(300);
+  check('login belum verifikasi → kirim ulang kode', await hasCall(c => c.auth === 'resend' && c.email === 'belum@contoh.id'));
+}
 check('tanpa error JavaScript', !errors.length, errors.slice(0, 3).join(' | '));
 console.log(`${pass} lulus, ${fail} gagal`);
 await browser.close(); srv.close(); process.exit(fail ? 1 : 0);

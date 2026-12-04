@@ -169,6 +169,8 @@ p { margin: 0; }
 .field .eye { position: absolute; right: 6px; top: 5px; }
 .field .inp:has(.eye) input { padding-right: 50px; }
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13.5px; }
+#otp { font: 800 24px var(--font-display); letter-spacing: .4em; text-align: center; padding-left: calc(14px + .4em); }
+#resend:disabled { color: var(--ink-3); text-decoration: none; cursor: default; }
 .check { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; color: var(--ink-2); }
 .check input { width: 17px; height: 17px; accent-color: var(--primary); }
 .formerr { display: flex; gap: 8px; align-items: flex-start; background: var(--coral-soft); color: var(--coral); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; font-weight: 600; }

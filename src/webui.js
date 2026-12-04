@@ -156,7 +156,7 @@ async function onAuthSubmit(e) {
   const need = (id, cond, msg) => { if (!cond) { setErr(id, msg); ok = false; } else setErr(id, ''); };
   if (authMode === 'masuk') {
     need('email', EMAIL_RE.test(v('email')), 'Format email belum benar, contoh: nama@email.com'); need('pass', v('pass').length >= 8, 'Kata sandi minimal 8 karakter'); if (!ok) return;
-    if (BE.on) { const btn = $('#authform [type=submit]'); btn.disabled = true; btn.textContent = 'Memeriksa…'; const r = await BE.signIn(v('email').toLowerCase(), $('#pass').value); btn.disabled = false; btn.textContent = 'Masuk'; if (r.error) { formErr(r.error); return; } login(r.sess, $('#remember').checked); return; }
+    if (BE.on) { const btn = $('#authform [type=submit]'); btn.disabled = true; btn.textContent = 'Memeriksa…'; const em = v('email').toLowerCase(); const r = await BE.signIn(em, $('#pass').value); btn.disabled = false; btn.textContent = 'Masuk'; if (r.unconfirmed) { renderVerify(em, { resend: true }); return; } if (r.error) { formErr(r.error); return; } login(r.sess, $('#remember').checked); return; }
     const email = v('email').toLowerCase(); const users = store.get('jelajah.users', []); const demo = DEMO.find(d => d.email === email); const user = users.find(u => u.email === email);
     let acc = null; if (demo && v('pass') === demo.pass) acc = demo; else if (user && user.hash === await hashPass(v('pass'))) acc = user;
     if (!acc) { formErr(demo || user ? 'Kata sandi salah. Coba lagi atau pakai akun demo di bawah.' : 'Email ini belum terdaftar. Daftar dulu, atau pakai akun demo di bawah.'); return; }
@@ -165,12 +165,39 @@ async function onAuthSubmit(e) {
     need('name', v('name').length >= 2, 'Isi nama minimal 2 huruf'); need('email', EMAIL_RE.test(v('email')), 'Format email belum benar, contoh: nama@email.com'); need('pass', v('pass').length >= 8, 'Kata sandi minimal 8 karakter');
     if (!$('#agree').checked) { setErr('agree', 'Centang persetujuan untuk melanjutkan'); ok = false; } else setErr('agree', '');
     if (!ok) return;
-    if (BE.on) { const btn = $('#authform [type=submit]'); btn.disabled = true; btn.textContent = 'Membuat akun…'; const r = await BE.signUp(v('name'), v('email').toLowerCase(), $('#pass').value); btn.disabled = false; btn.textContent = 'Buat akun'; if (r.error) { r.field ? setErr(r.field, r.error) : formErr(r.error); return; } if (r.confirm) { renderAuth('masuk'); $('#email').value = v('email') || ''; formErr('Akun dibuat. Buka tautan konfirmasi yang kami kirim ke email kamu, lalu masuk di sini.', 'info'); return; } login(r.sess, true); toast('Akun dibuat. Selamat menjelajah, ' + r.sess.name.split(' ')[0] + '!'); return; }
+    if (BE.on) { const btn = $('#authform [type=submit]'); btn.disabled = true; btn.textContent = 'Membuat akun…'; const r = await BE.signUp(v('name'), v('email').toLowerCase(), $('#pass').value); btn.disabled = false; btn.textContent = 'Buat akun'; if (r.error) { r.field ? setErr(r.field, r.error) : formErr(r.error); return; } if (r.confirm) { renderVerify(v('email').toLowerCase()); return; } login(r.sess, true); toast('Akun dibuat. Selamat menjelajah, ' + r.sess.name.split(' ')[0] + '!'); return; }
     const email = v('email').toLowerCase(); const users = store.get('jelajah.users', []);
     if (users.some(u => u.email === email) || DEMO.some(d => d.email === email)) { setErr('email', 'Email ini sudah terdaftar. Silakan masuk.'); return; }
     users.push({ email, name: v('name'), role: 'pengunjung', hash: await hashPass(v('pass')) }); store.set('jelajah.users', users);
     login({ email, name: v('name'), role: 'pengunjung' }, true); toast('Akun dibuat. Selamat menjelajah, ' + v('name').split(' ')[0] + '!');
   }
+}
+// Layar kode verifikasi email (mode Supabase): kode 6 digit dikirim ke email saat daftar.
+let resendT = 0;
+function renderVerify(email, { resend = false } = {}) {
+  authMode = 'masuk';
+  $('#auth-title').textContent = 'Cek email kamu';
+  $('#auth-sub').innerHTML = `Kode verifikasi dikirim ke <b>${esc(email)}</b>. <button class="link" data-mode="daftar">Ganti email</button>`;
+  $('#auth-bubble').textContent = 'Satu langkah lagi! Masukkan kode dari email supaya akunmu aktif.';
+  $('#demo-box').hidden = true;
+  $('#auth-form').innerHTML = `<form class="form" id="otpform" novalidate><div id="formerr"></div>${field('otp', 'Kode verifikasi', 'text', 'inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="••••••"')}
+    <button class="btn primary lg block" type="submit">Verifikasi & masuk</button>
+    <div class="row-between"><span class="fine">Belum dapat? Cek folder spam atau promosi.</span><button type="button" class="link" id="resend">Kirim ulang kode</button></div></form>`;
+  const otp = $('#otp'), rb = $('#resend');
+  otp.addEventListener('input', () => { otp.value = otp.value.replace(/\D/g, '').slice(0, 8); setErr('otp', ''); });
+  const cooldown = sec => { clearInterval(resendT); let n = sec; const tick = () => { if (!document.body.contains(rb)) { clearInterval(resendT); return; } rb.disabled = n > 0; rb.textContent = n > 0 ? `Kirim ulang (${n} dtk)` : 'Kirim ulang kode'; n--; if (n < -1) clearInterval(resendT); }; tick(); resendT = setInterval(tick, 1000); };
+  const doResend = async () => { rb.disabled = true; const r = await BE.resendCode(email); if (r.error) { formErr(r.error); const m = r.error.match(/(\d+) detik/); cooldown(m ? +m[1] : 30); return; } formErr('Kode baru sudah dikirim ke ' + email + '.', 'info'); cooldown(60); };
+  rb.onclick = doResend;
+  if (resend) { formErr('Email ini belum diverifikasi. Kami kirim kode baru ke ' + email + '.', 'info'); doResend(); } else cooldown(60);
+  $('#otpform').onsubmit = async e => {
+    e.preventDefault(); formErr(''); const code = otp.value.trim();
+    if (code.length < 6) { setErr('otp', 'Masukkan kode dari email (6 digit)'); otp.focus(); return; }
+    const btn = $('#otpform [type=submit]'); btn.disabled = true; btn.textContent = 'Memeriksa kode…';
+    const r = await BE.verifyCode(email, code); btn.disabled = false; btn.textContent = 'Verifikasi & masuk';
+    if (r.error) { setErr('otp', r.error); otp.select(); return; }
+    clearInterval(resendT); login(r.sess, true); toast('Email terverifikasi. Selamat menjelajah, ' + r.sess.name.split(' ')[0] + '!');
+  };
+  setTimeout(() => otp.focus(), 50);
 }
 function login(sess, remember) {
   session = sess;
