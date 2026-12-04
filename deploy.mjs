@@ -28,6 +28,9 @@ const CFG = {
 };
 if (/service_role|sb_secret_/.test(CFG.supabaseAnonKey) || (() => { try { return JSON.parse(Buffer.from(CFG.supabaseAnonKey.split('.')[1] || '', 'base64url').toString()).role === 'service_role'; } catch { return false; } })()) { console.error('STOP: yang diisi adalah service_role/secret key. Pakai anon/publishable key.'); process.exit(1); }
 fs.writeFileSync(OUT + '/config.js', `// Dibuat oleh deploy.mjs. Nilai di sini memang publik (dibatasi Row Level Security di Supabase).\nwindow.JELAJAH_CONFIG = ${JSON.stringify(CFG, null, 2)};\n`);
+// Server (mis. Nginx CloudPanel) menyimpan file .js di cache browser sampai bertahun-tahun, jadi config.js diberi ?v=<hash isi>
+// supaya pengunjung lama langsung memakai konfigurasi baru setiap kali berubah.
+const CFG_V = (await import('crypto')).createHash('sha256').update(fs.readFileSync(OUT + '/config.js')).digest('hex').slice(0, 10);
 console.log(CFG.supabaseUrl ? 'Supabase: ' + CFG.supabaseUrl + ' (destinasi ' + CFG.destination + ')' : 'Supabase belum diisi → website berjalan dalam MODE DEMO');
 const MODELS = 'assets/models';
 for (const f of fs.readdirSync(MODELS).filter(f => f.endsWith('.glb'))) fs.copyFileSync(MODELS + '/' + f, OUT + '/models/' + f);
@@ -72,7 +75,7 @@ ${[].concat(ui).map(r).join('\n')}
 `;
 }
 const DOMAIN = (ARGS.find(a => !a.startsWith('--')) || process.env.SITE_URL || 'https://chelsea.cloudcomp.my.id').replace(/\/$/, '');
-fs.writeFileSync(OUT + '/index.html', page({ head: r('head-web.html'), css: r('web.css'), body: r('icons.html') + r('web.html'), ui: ['backend.js', 'webui.js'], prefix: './', title: 'Jelajah KBS', desc: 'Peta 3D interaktif dan pemandu AI untuk Kebun Binatang Surabaya.', url: DOMAIN + '/', extraHead: '<script defer src="./config.js"></script>\n<script defer src="./vendor/supabase/supabase.js"></script>' }));
+fs.writeFileSync(OUT + '/index.html', page({ head: r('head-web.html'), css: r('web.css'), body: r('icons.html') + r('web.html'), ui: ['backend.js', 'webui.js'], prefix: './', title: 'Jelajah KBS', desc: 'Peta 3D interaktif dan pemandu AI untuk Kebun Binatang Surabaya.', url: DOMAIN + '/', extraHead: `<script defer src="./config.js?v=${CFG_V}"></script>` + '\n<script defer src="./vendor/supabase/supabase.js"></script>' }));
 fs.writeFileSync(OUT + '/hp/index.html', page({ head: r('head.html'), css: r('style.css'), body: r('icons.html') + r('body.html'), ui: 'ui.js', prefix: '../', title: 'Jelajah KBS · Versi HP', desc: 'Prototype aplikasi HP Jelajah KBS.', url: DOMAIN + '/hp/' }));
 fs.writeFileSync(OUT + '/_headers', `/vendor/*
   Cache-Control: public, max-age=31536000, immutable
