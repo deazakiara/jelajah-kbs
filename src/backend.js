@@ -99,6 +99,11 @@ BE.applyStatus = r => {
   if (k === 'z' && ZMAP[id]) { setHas(st.closedZones, !!r.closed); S.setZoneClosed(id, !!r.closed); }
   else if (k === 'p' && PMAP[id]) setHas(st.closedPois, !!r.closed);
   else if (k === 'e') { setHas(st.closedEdges, !!r.closed); S.setEdgeClosed(id, !!r.closed); }
+  if (k === 'z' && ZMAP[id] && r.crowd !== undefined) { // tingkat keramaian (kolom baru; aman bila migrasi belum dijalankan)
+    const cur = st.crowd[id];
+    if (r.crowd === null) { if (cur) { delete st.crowd[id]; changed = true; } }
+    else { const at = r.crowd_at ? Date.parse(r.crowd_at) : Date.now(); if (!cur || cur.lvl !== r.crowd || cur.at !== at) { st.crowd[id] = { lvl: r.crowd, at }; changed = true; } }
+  }
   if (r.verified !== null && r.verified !== undefined && k !== 'e') { const key = k + ':' + id; if (st.verified.has(key) !== r.verified) { r.verified ? st.verified.add(key) : st.verified.delete(key); changed = true; } }
   if (changed) { dcache = null; for (const n in nodeCache) delete nodeCache[n]; }
   return changed;
@@ -107,6 +112,11 @@ BE.setClosed = async (it, closed, anncText) => {
   const { error } = await BE.sb.from('item_status').upsert({ destination_id: BE.dest, key: it.k + ':' + it.id, closed, updated_at: new Date().toISOString() }, { onConflict: 'destination_id,key' });
   if (error) return beFail('status ' + itemName(it), error);
   await BE.announce(anncText, 'info', true);
+};
+BE.setCrowd = async (zoneId, lvl) => {
+  const now = new Date().toISOString();
+  const { error } = await BE.sb.from('item_status').upsert({ destination_id: BE.dest, key: 'z:' + zoneId, crowd: lvl, crowd_at: lvl === null ? null : now, updated_at: now }, { onConflict: 'destination_id,key' });
+  if (error) beFail('keramaian ' + (ZMAP[zoneId] ? ZMAP[zoneId].name : zoneId), error);
 };
 BE.setVerified = async (key, verified) => {
   const { error } = await BE.sb.from('item_status').upsert({ destination_id: BE.dest, key, verified, updated_at: new Date().toISOString() }, { onConflict: 'destination_id,key' });
@@ -171,8 +181,8 @@ BE.subscribe = () => {
 };
 BE.refreshView = () => {
   refreshPins();
-  if (currentView === 'app') { if (st.route) showRoute(st.route.t); else if (['home', 'zone', 'poi'].includes(sideCur.v)) show(sideCur.v, sideCur.p, false); }
-  else if (currentView === 'admin' && adminPage === 'ringkasan') enterAdmin('ringkasan');
+  if (currentView === 'app') { if (!rerouteActive() && ['home', 'zone', 'poi', 'list', 'planres'].includes(sideCur.v)) show(sideCur.v, sideCur.p, false); }
+  else if (currentView === 'admin' && ['ringkasan', 'keramaian'].includes(adminPage)) { const y = $('#acontent').scrollTop; enterAdmin(adminPage); $('#acontent').scrollTop = y; }
 };
 
 // ---------- start ----------
@@ -183,7 +193,7 @@ BE.loadContent = async () => {
     BE.sb.from('pois').select('id, name, verified').eq('destination_id', BE.dest),
     BE.sb.from('animals').select('id, name, name_en, latin, iucn, zone_id, fact').eq('destination_id', BE.dest),
     BE.sb.from('qr_points').select('id, name, hint').eq('destination_id', BE.dest),
-    BE.sb.from('item_status').select('key, closed, verified').eq('destination_id', BE.dest),
+    BE.sb.from('item_status').select('*').eq('destination_id', BE.dest), // '*' supaya tetap jalan sebelum/ sesudah kolom keramaian ditambahkan
     BE.sb.from('announcements').select('*').eq('destination_id', BE.dest).order('created_at', { ascending: false }).limit(30),
   ]);
   const bad = [d, z, p, a, q, s, ann].find(r => r.error); if (bad) throw bad.error;

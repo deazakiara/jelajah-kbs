@@ -10,6 +10,7 @@ Tanpa konfigurasi Supabase, website otomatis jalan dalam **mode demo** (data di 
 |---|---|
 | `migrations/20261110000000_init.sql` | tabel, fungsi, RLS, realtime |
 | `migrations/20261110000100_seed_kbs.sql` | data awal KBS: 33 zona, 28 fasilitas, 48 satwa, 5 titik QR, jadwal. Dibuat oleh `npm run seed` dari `src/data.js` |
+| `migrations/20261116000000_crowd.sql` | kolom `crowd` (0 sepi – 3 padat) & `crowd_at` di `item_status` untuk info keramaian |
 | `functions/kobi/index.ts` | edge function Kobi (Gemini atau Claude) |
 | `config.toml` | konfigurasi Supabase CLI |
 
@@ -19,7 +20,7 @@ Tanpa konfigurasi Supabase, website otomatis jalan dalam **mode demo** (data di 
 |---|---|---|
 | `destinations`, `zones`, `pois`, `animals`, `qr_points` | konten destinasi; `zones.plan` berisi atribut itinerary (usia wahana, kategori satwa, akses) | baca: semua · ubah: pengelola destinasi |
 | `schedules` | jadwal feeding & pertunjukan | baca: semua · ubah: pengelola |
-| `item_status` | buka/tutup zona, fasilitas, jalur + status verifikasi | baca: semua (realtime) · ubah: pengelola |
+| `item_status` | buka/tutup zona, fasilitas, jalur + status verifikasi + tingkat keramaian zona | baca: semua (realtime) · ubah: pengelola |
 | `announcements` | info pengelola ke pengunjung | baca: semua (realtime) · kirim: pengelola |
 | `change_log` | riwayat perubahan | pengelola |
 | `profiles` | nama + role (`pengunjung` / `pengelola`) | milik sendiri; role hanya bisa diubah dari SQL |

@@ -4,11 +4,82 @@ Peta 3D interaktif + pemandu AI "Kobi" untuk Kebun Binatang Surabaya. Pengunjung
 
 Prototype lomba oleh Kelompok Gass poll · 2026.
 
+- Website: https://chelsea.cloudcomp.my.id
+- Tanpa backend pun bisa dicoba (mode demo): `npm install && npm run deploy && npm run preview`
+
+## Tim
+
+| Nama | NIM | Peran |
+|---|---|---|
+| _isi nama_ | _isi NIM_ | _mis. frontend & peta 3D_ |
+| _isi nama_ | _isi NIM_ | _mis. backend Supabase & CI/CD_ |
+| _isi nama_ | _isi NIM_ | _mis. UI/UX & Figma_ |
+| _isi nama_ | _isi NIM_ | _mis. riset lapangan & data KBS_ |
+
+## Progress fitur (per 16 November 2026)
+
+21 dari 25 item selesai, 2 sebagian, 2 belum.
+
+### Pengunjung
+
+| Fitur | Status | Catatan |
+|---|---|---|
+| Peta 3D interaktif | Selesai | Three.js, 33 zona, 25 model satwa GLB + model 3D satwa Aquanoctudio & reptil; viewer satwa bisa diperbesar |
+| Scan QR → posisi langsung di peta | Selesai | 5 titik QR, kartu siap cetak di `assets/qr/` |
+| Cari satwa & fasilitas | Selesai | 48 satwa, 28 fasilitas |
+| Rute jalan kaki | Selesai | Dijkstra, bisa hindari tangga & jalur yang ditutup; panah arah di jalur, rute pergi-pulang dipisah; tombol "Sudah sampai" |
+| Pemandu AI Kobi | Selesai | Jawaban lokal + AI (Gemini/Claude) lewat edge function, kuota 30/akun/hari |
+| Itinerary otomatis | Selesai | Rombongan, durasi, usia wahana, satwa favorit; OPTW + Iterated Local Search (`docs/ITINERARY.md`) |
+| Itinerary berjalan | Selesai | Tombol "Selesai di A, lanjut ke B" per zona; lokasi pengunjung ikut pindah, bisa lewati zona, progres tersimpan |
+| Info keramaian | Selesai | Sepi/Sedang/Ramai/Padat di peta, halaman zona, itinerary, dan jawaban Kobi |
+| Jadwal feeding & pertunjukan | Selesai | Pengingat selama tab terbuka |
+| Akun pengunjung | Selesai | Favorit, paspor stamp, rencana tersimpan, survei kepuasan |
+| Daftar, login email, lupa password | Selesai | Supabase Auth |
+| Login Google | Sebagian | Kode siap, OAuth Client Google belum dibuat |
+
+### Pengelola KBS
+
+| Fitur | Status | Catatan |
+|---|---|---|
+| Buka/tutup zona, fasilitas, jalur | Selesai | Realtime ke HP pengunjung |
+| Verifikasi titik lokasi | Selesai | |
+| Jadwal & pengumuman | Selesai | Pengumuman realtime |
+| Input keramaian per zona | Selesai | Konsol → Keramaian, realtime ke pengunjung, laporan kedaluwarsa setelah 3 jam |
+| Dasbor analitik + riwayat perubahan | Selesai | Scan QR per hari, titik terpopuler, rating survei |
+| Ubah konten zona/satwa/QR dari konsol | Belum | Sementara lewat Supabase Table Editor |
+
+### Platform, desain & dokumen
+
+| Item | Status | Catatan |
+|---|---|---|
+| Backend Supabase | Selesai | Skema, RLS, seed, edge function Kobi selesai & teruji; migrasi sudah diterapkan ke project production |
+| CI/CD GitHub Actions | Sebagian | 4 workflow siap (lihat bagian CI/CD); tinggal isi Secrets & setup server |
+| Pengujian otomatis | Selesai | 33 unit test itinerary, smoke test Playwright 2 mode, uji RLS |
+| Wireframe lo-fi & prototype login (Figma) | Selesai | |
+| Skenario usability test | Selesai | Pertanyaan sudah disusun |
+| Video demo (Bahasa Inggris) | Selesai | |
+| PWA offline, UI Bahasa Inggris, aplikasi Flutter | Belum | Masuk `docs/ROADMAP.md` |
+
+## CI/CD
+
+| Workflow | Jalan saat | Isi |
+|---|---|---|
+| `test.yml` (CI) | setiap push ke `main` & pull request | unit test itinerary → build → smoke test Playwright (mode demo + mock Supabase) |
+| `deploy-web.yml` (CD) | push ke `main` yang mengubah `src/`, `assets/`, dll. | unit test → build → rsync lewat SSH ke CloudPanel → cek `config.js` HTTP 200 |
+| `supabase.yml` (CD) | push ke `main` yang mengubah `supabase/` | `supabase db push` (migrasi) → set secrets → deploy edge function `kobi` |
+| `keepalive.yml` | tiap 3 hari (cron) | ping Supabase supaya project gratis tidak dijeda |
+
+Secrets & variables yang dibutuhkan ada di `docs/DEPLOY.md`.
+
 ## Teknologi
 
 - **Frontend**: HTML/CSS/JS tanpa framework, peta 3D dengan Three.js r160 (diorama procedural + 25 model GLB).
 - **Backend**: Supabase (Auth, Postgres + Row Level Security, Realtime, Edge Function untuk Kobi).
-- **Hosting**: file statis di VPS CloudPanel (Nginx), deploy otomatis lewat GitHub Actions + SSH.
+- **AI**: Kobi lewat Supabase Edge Function (Gemini 2.5 Flash atau Claude Haiku); tanpa API key tetap menjawab dari data lokal.
+- **Algoritma**: Dijkstra untuk rute jalan kaki; Orienteering Problem with Time Windows + Iterated Local Search untuk itinerary.
+- **Hosting**: file statis di VPS CloudPanel (Nginx), domain Domainesia, SSL Let's Encrypt; deploy otomatis lewat GitHub Actions + SSH.
+- **Testing**: Playwright (smoke test), Node test runner (itinerary), PGlite (aturan akses database).
+- **Desain**: Figma (wireframe lo-fi, prototype).
 - Tanpa konfigurasi Supabase, website otomatis berjalan dalam **mode demo** (semua data di browser).
 
 ## Mulai cepat

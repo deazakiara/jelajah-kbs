@@ -81,6 +81,29 @@ check('formulir → itinerary dengan alasan per zona', /Itinerary kunjungan/.tes
 check('lansia: Menara Pandang tidak dimasukkan', /Menara Pandang/.test(await page.textContent('#side .excl')) && !(await page.locator('#side .steps-v b', { hasText: 'Menara Pandang' }).count()));
 await page.click('[data-act="saveplan"]'); await wait(300);
 if (MOCK) check('itinerary tersimpan ke server', await hasCall(c => c.t === 'visit_plans' && c.op === 'insert'));
+// itinerary berjalan: Mulai → Selesai di tiap zona → lokasi pindah & rute ke zona berikutnya
+await page.click('#side [data-act="tripstart"]'); await wait(700);
+check('itinerary berjalan: panel & rute ke zona pertama', /Itinerary berjalan/i.test(await page.textContent('#side')) && await page.evaluate(() => !!(__jelajah.st.trip && __jelajah.st.route && __jelajah.st.route.trip)));
+const firstStop = await page.evaluate(() => __jelajah.st.trip.stops[0].id);
+await page.click('#side [data-act="tripdone"]'); await wait(700);
+check('Selesai → lokasi pindah ke zona itu & rute ke tujuan 2', await page.evaluate(id => __jelajah.st.user?.id === 'z:' + id && __jelajah.st.trip.idx === 1 && !!__jelajah.st.route?.trip, firstStop));
+await page.click('#side [data-act="tripskip"]'); await wait(500);
+check('Lewati → tujuan berikutnya, lokasi tetap', await page.evaluate(id => __jelajah.st.trip.idx === 2 && __jelajah.st.user.id === 'z:' + id, firstStop));
+check('progres itinerary tersimpan di perangkat', await page.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('jelajah.trip.') && JSON.parse(localStorage.getItem(k)).idx === 2)));
+page.once('dialog', d => d.accept()); await page.click('#side [data-act="tripend"]'); await wait(500);
+check('akhiri itinerary', await page.evaluate(() => !__jelajah.st.trip && !__jelajah.st.route));
+await page.locator('#side [data-quick]').first().click(); await wait(500); await page.click('#side [data-act="arrived"]'); await wait(500);
+check('rute biasa: "Sudah sampai" memperbarui lokasi', await page.evaluate(() => /^p:/.test(__jelajah.st.user?.id || '')));
+// viewer satwa: tampilan besar & zoom
+await page.fill('#q', 'jerapah'); await wait(300); await page.locator('#results button').first().click(); await wait(700);
+await page.click('.viewer [data-vbig]'); await wait(300);
+check('viewer satwa: tampilan besar', (await page.locator('body > .viewer.big').count()) === 1);
+await page.click('.viewer.big [data-vz="in"]'); await page.keyboard.press('Escape'); await wait(200);
+check('viewer satwa: tutup tampilan besar', (await page.locator('.viewer.big').count()) === 0 && (await page.locator('#side .viewer').count()) === 1);
+if (MOCK) {
+  await page.evaluate(() => __mockEmit('item_status', 'UPDATE', { destination_id: 'kbs', key: 'z:gajah', closed: false, verified: null, crowd: 3, crowd_at: new Date().toISOString() }));
+  await wait(300); check('keramaian realtime tampil ke pengunjung', await page.evaluate(() => __jelajah.st.crowd.gajah?.lvl === 3) && (await page.locator('#pins .cdot.c3').count()) >= 1);
+}
 if (MOCK) {
   await page.evaluate(() => __mockEmit('announcements', 'INSERT', { id: 900, destination_id: 'kbs', text: 'Uji realtime: feeding gajah 13.30', level: 'info', auto: false, created_at: new Date().toISOString() }));
   await wait(300); check('pengumuman realtime muncul sebagai banner', /Uji realtime/.test(await page.textContent('#banner')));
@@ -109,6 +132,9 @@ if (MOCK) {
   check('pengumuman otomatis tersimpan', await hasCall(c => c.t === 'announcements' && c.payload?.auto === true));
   check('riwayat perubahan tersimpan', await hasCall(c => c.t === 'change_log' && /Komodo/.test(c.payload?.what)));
 }
+await page.click('.anav [data-page="keramaian"]'); await wait(300); await page.click('[data-cz="komodo"] [data-cl="2"]'); await wait(400);
+check('keramaian diisi dari konsol', await page.evaluate(() => __jelajah.st.crowd.komodo?.lvl === 2) && /Ramai/.test(await page.textContent('[data-cz="komodo"] [aria-pressed="true"]')));
+if (MOCK) check('keramaian tersimpan (item_status.crowd)', await hasCall(c => c.t === 'item_status' && c.op === 'upsert' && c.payload?.key === 'z:komodo' && c.payload?.crowd === 2 && !!c.payload?.crowd_at));
 await page.click('.anav [data-page="pengumuman"]'); await wait(300); await page.click('#annc-f [type=submit]'); await wait(600);
 if (MOCK) check('pengumuman manual tersimpan', await hasCall(c => c.t === 'announcements' && c.payload?.auto === false && /Feeding gajah/.test(c.payload?.text)));
 await page.click('.anav [data-page="jadwal"]'); await wait(300);

@@ -271,6 +271,13 @@ $$;
 revoke execute on function public.promote_to_manager(text, text) from public, anon, authenticated;
 revoke execute on function public.kobi_hit(uuid, int) from public, anon, authenticated;
 revoke execute on function public.handle_new_user() from public, anon, authenticated;
+-- fungsi khusus akun yang login (pengelola diperiksa di dalam fungsi)
+revoke execute on function public.is_manager(text) from public, anon;
+revoke execute on function public.dashboard_stats(text, int) from public, anon;
+revoke execute on function public.replace_schedule(text, jsonb) from public, anon;
+grant execute on function public.is_manager(text) to authenticated, service_role;
+grant execute on function public.dashboard_stats(text, int) to authenticated, service_role;
+grant execute on function public.replace_schedule(text, jsonb) to authenticated, service_role;
 
 -- ============================================================
 -- Row Level Security

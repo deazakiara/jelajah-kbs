@@ -32,9 +32,10 @@ if (OPS) {
   (OPS.closedZones || []).forEach(id => st.closedZones.add(id)); (OPS.closedEdges || []).forEach(id => st.closedEdges.add(id)); (OPS.closedPois || []).forEach(id => st.closedPois.add(id));
   (OPS.verified || []).forEach(k => st.verified.add(k)); (OPS.unverified || []).forEach(k => st.verified.delete(k));
   st.log = OPS.log || []; st.annc = OPS.annc || []; if (OPS.schedule) DATA.schedule.splice(0, DATA.schedule.length, ...OPS.schedule);
+  if (OPS.crowd) Object.assign(st.crowd, OPS.crowd);
 }
 const BASE_VERIFIED = new Set(st.verified);
-function saveOps() { if (BE.on) return; store.set('jelajah.ops', { closedZones: [...st.closedZones], closedEdges: [...st.closedEdges], closedPois: [...st.closedPois], verified: [...st.verified].filter(k => !BASE_VERIFIED.has(k)), unverified: [...BASE_VERIFIED].filter(k => !st.verified.has(k)), log: st.log.slice(-60), annc: st.annc.slice(0, 30), schedule: DATA.schedule }); }
+function saveOps() { if (BE.on) return; store.set('jelajah.ops', { closedZones: [...st.closedZones], closedEdges: [...st.closedEdges], closedPois: [...st.closedPois], verified: [...st.verified].filter(k => !BASE_VERIFIED.has(k)), unverified: [...BASE_VERIFIED].filter(k => !st.verified.has(k)), log: st.log.slice(-60), annc: st.annc.slice(0, 30), schedule: DATA.schedule, crowd: st.crowd }); }
 
 // ---------- per-user data ----------
 const ukey = k => 'jelajah.' + k + '.' + (session ? session.email : 'anon');
@@ -43,6 +44,7 @@ const U = {
   get seen() { return new Set(store.get(ukey('seen'), [])); }, setSeen(s) { store.set(ukey('seen'), [...s]); if (BE.on && session) BE.pushSet('passport_stamps', 'animal_id', s); },
   get plans() { return store.get(ukey('plans'), []); }, setPlans(a) { store.set(ukey('plans'), a); if (BE.on && session) BE.pushPlans(a); },
   get loc() { return store.get(ukey('loc'), null); }, setLoc(id) { store.set(ukey('loc'), id); },
+  get trip() { return store.get(ukey('trip'), null); }, setTrip(t) { t ? store.set(ukey('trip'), t) : store.del(ukey('trip')); },
 };
 
 // ---------- scene & map slot ----------
@@ -74,15 +76,23 @@ function refreshPins() {
     const el = pinEls['z:' + zo.id]; const b = el.querySelector('.zpin'); const sel = st.sel === 'z:' + zo.id;
     let show = f === 'semua' ? (admin || zo.cat !== 'staf' || (!far && !mid) || sel) : ((zf && zf(zo)) || sel);
     if (st.plan && st.plan.stops.some(s => s.id === zo.id)) show = true;
+    if (st.trip && currentView === 'app' && st.trip.stops.some(s => s.id === zo.id)) show = true;
     el.hidden = !show;
     b.classList.toggle('compact', !sel && f === 'semua' && ((far && !PRIO.has(zo.id)) || (mid && zo.cat === 'staf')));
     b.classList.toggle('sel', sel);
     const closed = st.closedZones.has(zo.id); b.classList.toggle('closed', closed); const tag = b.querySelector('.tag');
     if (closed && !tag) b.querySelector('.bub').insertAdjacentHTML('beforeend', '<span class="tag">Tutup</span>'); else if (!closed && tag) tag.remove();
+    const c = !admin && !closed ? crowdOf(zo.id) : null, dot = b.querySelector('.cdot'), want = c ? 'cdot c' + c.lvl : '';
+    if (!want) { if (dot) dot.remove(); } else if (!dot) b.querySelector('.pic').insertAdjacentHTML('beforeend', `<span class="${want}" title="${CROWD[c.lvl].label}"></span>`); else if (dot.className !== want) dot.className = want;
   }
   for (const p of POIS) { const el = pinEls['p:' + p.id]; const sel = st.sel === 'p:' + p.id; const show = admin ? z < 80 : pf ? pf.includes(p.type) : (f === 'semua' && z < 58 && p.type !== 'loket'); el.hidden = !(show || sel); const b = el.querySelector('.fpin'); b.classList.toggle('sel', sel); b.classList.toggle('closed', st.closedPois.has(p.id)); }
   for (let i = 0; i < 5; i++) pinEls['r:' + i].hidden = z > 150 || z < 30;
 }
+// lokasi pengguna: dari QR, atau ditandai sendiri saat "Sudah sampai" / "Selesai" di itinerary
+const zoneLoc = id => { const z = ZMAP[id]; return z ? { id: 'z:' + id, name: z.name, pos: NODES[z.node] || z.pos, src: 'mark' } : null; };
+const poiLoc = id => { const p = PMAP[id]; return p ? { id: 'p:' + id, name: p.name, pos: p.pos, src: 'mark' } : null; };
+const locById = id => !id ? null : QMAP[id] || (id.startsWith('z:') ? zoneLoc(id.slice(2)) : id.startsWith('p:') ? poiLoc(id.slice(2)) : null);
+const locLabel = () => !st.user ? '' : st.user.src ? 'Ditandai saat kamu sampai di sini' : 'Lokasi dari QR';
 function setUserLoc(q) { st.user = q; dcache = null; if (q) { S.setUser(q.pos); rmPin('user'); mkPin('user', `<div class="upin"><span>Anda</span></div>`, [q.pos[0], 0.7, q.pos[1]]); } else { S.setUser(null); rmPin('user'); } }
 
 // ---------- views ----------
@@ -176,7 +186,8 @@ function logout() { if (BE.on) { BE.signOut(); st.log = []; } session = null; st
 const sideEl = $('#side'); let sideCur = { v: 'home', p: {} }; const sideStack = [];
 function enterApp() {
   $('#btn-avatar').textContent = initials(session ? session.name : '');
-  const locId = pendingQR || (session && U.loc); if (locId && QMAP[locId]) setUserLoc(QMAP[locId]);
+  const locId = pendingQR || (session && U.loc); const L0 = locById(locId); if (L0) setUserLoc(L0);
+  st.trip = U.trip; if (st.trip && st.trip.day !== dayKey()) { st.trip = null; U.setTrip(null); } // itinerary kemarin tidak dilanjutkan
   if (pendingQR) { U.setLoc(pendingQR); toast('Lokasi dari QR: ' + QMAP[pendingQR].name); pendingQR = null; }
   setTab('home'); if (st.user) S.flyToPoint(st.user.pos, { dist: 74 }); else S.overview();
   const last = st.annc[0]; if (last && !last.seenByVisitor) { showBanner(last.text, last.t); last.seenByVisitor = true; saveOps(); }
@@ -187,12 +198,14 @@ function setTab(t) {
 }
 $('.wtabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
 $('.wnav .logo').addEventListener('click', e => { e.preventDefault(); setTab('home'); });
-function clearRouteState() { if (st.route || st.plan) { st.route = null; st.plan = null; S.clearRoute(); clearStopPins(); } }
+function clearRouteState() { if (st.route || st.plan || Object.keys(pinEls).some(k => k.startsWith('stop:'))) { st.route = null; st.plan = null; S.clearRoute(); clearStopPins(); } }
 function show(v, p = {}, push = true) {
+  setViewerBig(false);
   if (push) sideStack.push(sideCur); sideCur = { v, p };
-  if (!['route', 'planres'].includes(v)) clearRouteState();
-  if (!['zone', 'poi', 'route'].includes(v)) { st.sel = null; S.select(null); }
-  const R = { home: sideHome, zone: sideZone, poi: sidePoi, route: sideRoute, list: sideList, plan: sidePlan, planres: sidePlanRes, jadwal: sideJadwal, tiket: sideTiket, akun: sideAkun }[v];
+  if (!['route', 'planres', 'trip'].includes(v) || (v !== 'trip' && st.route && st.route.trip)) clearRouteState();
+  if (!['zone', 'poi', 'route', 'trip'].includes(v)) { st.sel = null; S.select(null); }
+  if (v === 'trip' && st.trip && !(st.route && st.route.trip)) tripRoute(true);
+  const R = { home: sideHome, zone: sideZone, poi: sidePoi, route: sideRoute, list: sideList, plan: sidePlan, planres: sidePlanRes, trip: sideTrip, jadwal: sideJadwal, tiket: sideTiket, akun: sideAkun }[v];
   const mt = `<nav class="mtabs" aria-label="Menu">${[['home', 'map', 'Jelajah'], ['plan', 'route', 'Rencana'], ['jadwal', 'calendar', 'Jadwal'], ['tiket', 'ticket', 'Tiket']].map(([k, i, l]) => `<button data-mt="${k}" class="${(v === k || (k === 'home' && !['plan', 'jadwal', 'tiket'].includes(v))) ? 'on' : ''}">${ICO(i, 'sm')}${l}</button>`).join('')}</nav>`;
   sideEl.innerHTML = mt + `<div class="sp">${R(p)}</div>`; sideEl.scrollTop = 0;
   $$('[data-mt]', sideEl).forEach(b => b.onclick = () => setTab(b.dataset.mt));
@@ -206,13 +219,24 @@ function sideHome() {
   const quick = [['toilet', 'Toilet'], ['ibadah', 'Mushola'], ['kuliner', 'Makan'], ['p3k', 'P3K']].map(([t, l]) => { const nn = nearestOf(t); return `<button data-quick="${nn ? nn.p.id : ''}" ${nn ? '' : 'disabled'}><span class="ric" style="--c:${POI_T[t].color}">${ICO(POI_T[t].icon)}</span>${l}<small>${nn ? Math.max(1, Math.round(nn.u * 5 / 66)) + ' mnt' : '–'}</small></button>`; }).join('');
   const heroes = ['komodo', 'harimau', 'gajah', 'jerapah', 'orangutan', 'bekantan'].map(id => AMAP[id]).map(a => { const z = ZMAP[a.zone]; const w = walk(target('z', z.id)); return `<button class="nrow" data-open="z:${z.id}"><span class="ric" style="--c:var(--leaf)">${ICO('paw')}</span><span>${esc(a.name)}<small>${esc(z.name)}</small></span><span class="iucn ${a.iucn}">${a.iucn}</span><small>${w.min} mnt</small></button>`; }).join('');
   return `<div class="hello"><h2>Halo, ${esc(first)}</h2><p>${DAYS[n.day]}, ${n.date} ${MONTHS[n.month]} · ${hhmm(n.min)} WIB ${isOpenNow() ? `<span class="pill ok">${ICO('check')}Buka s.d. 16.00</span>` : `<span class="pill bad">${ICO('clock')}Tutup · buka 08.00</span>`}</p></div>
-  ${st.user ? `<div class="loccard"><span class="dotblue"></span><span><b>Anda di ${esc(st.user.name)}</b><small>Lokasi dari QR</small></span><button class="btn sm ghost" data-act="qr">${ICO('qr', 'sm')}Ganti</button></div>` : `<div class="loccard empty">${ICO('qr')}<span><b>Lokasi belum diketahui</b><small>Pindai QR di papan informasi supaya jarak & rute akurat</small></span><button class="btn sm mango" data-act="qr">Pindai</button></div>`}
+  ${st.user ? `<div class="loccard"><span class="dotblue"></span><span><b>Anda di ${esc(st.user.name)}</b><small>${locLabel()}</small></span><button class="btn sm ghost" data-act="qr">${ICO('qr', 'sm')}Ganti</button></div>` : `<div class="loccard empty">${ICO('qr')}<span><b>Lokasi belum diketahui</b><small>Pindai QR di papan informasi supaya jarak & rute akurat</small></span><button class="btn sm mango" data-act="qr">Pindai</button></div>`}
+  ${tripCard()}
   ${st.annc.length ? `<div class="tip">${ICO('megaphone')}<span><b>Info pengelola · ${esc(st.annc[0].t)}</b><br>${esc(st.annc[0].text)}</span></div>` : ''}
   <div class="sect">Butuh sekarang <span>dari ${esc(startName())}</span></div><div class="quick">${quick}</div>
+  ${crowdSection()}
   <div class="sect">Satwa unggulan</div><div>${heroes}</div>
   <div class="sect">Paspor satwa</div><div class="passport"><span><b>${seen.size}</b> <small>dari ${DATA.animals.length} satwa sudah kamu lihat</small></span><div class="bar"><i style="width:${seen.size / DATA.animals.length * 100}%"></i></div>${seen.size ? `<div class="stamps">${[...seen].slice(-6).map(id => AMAP[id] ? `<span>${esc(AMAP[id].name)}</span>` : '').join('')}</div>` : '<small>Buka zona satwa lalu tekan "Sudah lihat" di kartu satwa.</small>'}</div>
   <div class="sect">Favorit</div>${fav.size ? `<div class="favs">${[...fav].map(id => ZMAP[id] ? `<button data-open="z:${id}">${ICO('heart')}${esc(PIN_NAME[id] || ZMAP[id].name)}</button>` : '').join('')}</div>` : '<p class="empty-note">Tekan ikon hati di halaman zona untuk menyimpan favorit.</p>'}
   ${plans.length ? `<div class="sect">Rencana tersimpan</div>${plans.map((p, i) => `<button class="nrow" data-saved="${i}"><span class="ric" style="--c:#ff6a2b">${ICO('bookmark')}</span><span>${esc(p.title)}<small>${p.stops.length} zona · disimpan ${esc(p.saved)}</small></span>${ICO('chev', 'sm')}</button>`).join('')}` : ''}`;
+}
+function tripCard() {
+  const T = st.trip; if (!T) return ''; const n = T.stops.length, fin = T.idx >= n, z = ZMAP[fin ? T.exit : T.stops[T.idx].id];
+  return `<button class="tripcard" data-act="tripresume"><span class="ric" style="--c:#ff6a2b">${ICO('route')}</span><span><b>${fin ? 'Itinerary selesai' : 'Itinerary berjalan · ' + (T.idx + 1) + '/' + n}</b><small>${fin ? 'Rute ke ' : 'Berikutnya: '}${esc(z.name)}</small></span><span class="go">Lanjutkan${ICO('chev', 'sm')}</span></button>`;
+}
+function crowdSection() {
+  const rep = ZONES.filter(z => z.cat !== 'staf').map(z => ({ z, c: crowdOf(z.id) })).filter(x => x.c).sort((a, b) => b.c.lvl - a.c.lvl || b.c.at - a.c.at); if (!rep.length) return '';
+  const last = Math.max(...rep.map(x => x.c.at));
+  return `<div class="sect">Keramaian sekarang <span>lapor petugas ${hhmm(wibMinOf(last))}</span></div><div class="crowdlist">${rep.slice(0, 8).map(({ z, c }) => `<button data-open="z:${z.id}" class="c${c.lvl}"><i></i><span>${esc(PIN_NAME[z.id] || z.name)}</span><b>${CROWD[c.lvl].label}</b></button>`).join('')}</div>`;
 }
 function statusPillW(z) {
   if (st.closedZones.has(z.id)) return `<span class="pill bad">${ICO('alert')}Tutup sementara</span>`;
@@ -225,9 +249,10 @@ function sideZone({ id }) {
   const heroAn = z.hero ? DATA.animals.find(a => a.model === z.hero || a.id === z.hero) : animals.find(a => modelFor(a)); const model = heroAn ? modelFor(heroAn) : null;
   const near = z.cat === 'staf' ? [] : ['toilet', 'ibadah', 'kuliner'].map(t => nearestOf(t, fromNode(z.node))).filter(Boolean); const ver = st.verified.has('z:' + id);
   return `${head(CAT[z.cat].label)}<div class="dt"><div class="dt-eyebrow" style="--c:${CAT[z.cat].color}">${ICO(z.icon || 'paw', 'sm')}${CAT[z.cat].label}</div><h2>${esc(z.name)}</h2></div>
-  <div class="pills">${statusPillW(z)}<span class="pill price">${ICO('ticket')}${esc(z.price)}</span></div>
+  <div class="pills">${statusPillW(z)}${crowdPill(id)}<span class="pill price">${ICO('ticket')}${esc(z.price)}</span></div>
+  ${st.trip && st.trip.stops[st.trip.idx] && st.trip.stops[st.trip.idx].id === id ? `<div class="tip trip">${ICO('route')}<span><b>Tujuan itinerary ${st.trip.idx + 1}/${st.trip.stops.length}</b><br>Sudah selesai berkeliling di sini?</span><button class="btn sm primary" data-act="tripdone">${ICO('check', 'sm')}Selesai</button></div>` : ''}
   ${z.cat !== 'staf' ? `<div class="meta"><span>${ICO('walk', 'sm')}<b>${w.ok ? w.min + ' mnt' : '–'}</b> · ${w.ok ? fmtD(w.m) : 'jalur ditutup'} dari ${esc(startName())}</span>${z.dwell ? `<span>${ICO('clock', 'sm')}±${z.dwell} mnt di sini</span>` : ''}</div>` : ''}
-  ${model ? `<div class="viewer" data-model="${model}"><span class="vtag">${ICO('cube', 'sm')}${esc(heroAn.name)} · seret untuk memutar</span></div>` : ''}
+  ${model ? `<div class="viewer" data-model="${model}"><span class="vtag">${ICO('cube', 'sm')}<span class="vname">${esc(heroAn.name)}</span><span class="vhint">· seret untuk memutar</span></span><div class="vctl"><button type="button" data-vz="in" aria-label="Perbesar satwa" title="Perbesar">${ICO('plus', 'sm')}</button><button type="button" data-vz="out" aria-label="Perkecil satwa" title="Perkecil">${ICO('minus', 'sm')}</button><button type="button" data-vbig aria-label="Tampilan besar" title="Tampilan besar">${ICO('expand', 'sm')}</button></div></div>` : ''}
   ${z.cat !== 'staf' ? `<div class="actions"><button class="btn primary" data-act="route" data-k="z" data-id="${id}">${ICO('route')}Rute ke sini</button><button class="btn icon fav ${fav.has(id) ? 'on' : ''}" data-act="fav" data-id="${id}" aria-pressed="${fav.has(id)}" aria-label="${fav.has(id) ? 'Hapus dari favorit' : 'Simpan ke favorit'}" title="Favorit">${ICO('heart')}</button><button class="btn icon" data-act="kobi" data-q="Ceritakan tentang ${esc(z.name)} dan tips berkunjungnya." aria-label="Tanya Kobi" title="Tanya Kobi">${KOBI()}</button><button class="btn icon" data-act="speak" data-text="${esc(z.name + '. ' + z.desc + ' ' + (z.tips || ''))}" aria-label="Dengarkan">${ICO('volume')}</button></div>` : ''}
   <p class="desc">${esc(z.desc)}</p>${z.tips ? `<div class="tip">${ICO('sparkle')}<span>${esc(z.tips)}</span></div>` : ''}
   ${animals.length ? `<div class="sect">Satwa di sini <span>ketuk untuk fakta</span></div><div class="acards">${animals.map(a => `<div class="acard ${seen.has(a.id) ? 'isseen' : ''}" data-act="animal" data-id="${a.id}" role="button" tabindex="0"><span class="iucn ${a.iucn}">${a.iucn === 'DOM' ? 'DOMESTIK' : a.iucn + ' · ' + IUCN[a.iucn]}</span><b>${esc(a.name)}</b><i>${esc(a.latin)}</i><p>${esc(a.fact)}</p><button class="seen ${seen.has(a.id) ? 'on' : ''}" data-act="seen" data-id="${a.id}">${ICO('stamp', 'sm')}${seen.has(a.id) ? 'Sudah dilihat' : 'Sudah lihat'}</button></div>`).join('')}</div>` : ''}
@@ -247,7 +272,7 @@ function sidePoi({ id }) {
 function sideList({ title, items }) {
   const rows = items.map(it => { const isZ = it.k === 'z'; const o = isZ ? ZMAP[it.id] : PMAP[it.id]; const t = isZ ? { icon: o.icon || 'paw', color: CAT[o.cat].color } : POI_T[o.type]; return { it, o, t, w: walk(target(it.k, it.id)) }; }).sort((a, b) => a.w.m - b.w.m);
   return `${head('Kategori')}<div class="dt"><div class="dt-eyebrow">${ICO('locate', 'sm')}Diurutkan dari ${esc(startName())}</div><h2>${esc(title)}</h2></div>
-  <div>${rows.map(({ it, o, t, w }) => `<button class="nrow" data-open="${it.k}:${it.id}"><span class="ric" style="--c:${t.color}">${ICO(t.icon)}</span><span>${esc(o.name)}${(it.k === 'z' ? st.closedZones.has(o.id) : st.closedPois.has(o.id)) ? '<small style="color:var(--coral)">Tutup sementara</small>' : ''}</span><small>${w.min} mnt · ${fmtD(w.m)}</small>${ICO('chev', 'sm')}</button>`).join('')}</div>`;
+  <div>${rows.map(({ it, o, t, w }) => `<button class="nrow" data-open="${it.k}:${it.id}"><span class="ric" style="--c:${t.color}">${ICO(t.icon)}</span><span>${esc(o.name)}${(it.k === 'z' ? st.closedZones.has(o.id) : st.closedPois.has(o.id)) ? '<small style="color:var(--coral)">Tutup sementara</small>' : it.k === 'z' && crowdOf(o.id) ? `<small class="ctext c${crowdOf(o.id).lvl}">${CROWD[crowdOf(o.id).lvl].label}</small>` : ''}</span><small>${w.min} mnt · ${fmtD(w.m)}</small>${ICO('chev', 'sm')}</button>`).join('')}</div>`;
 }
 function sideRoute({ t }) {
   const r = st.route ? st.route.r : null; if (!r) return `${head('Rute')}<p class="empty-note">Rute tidak tersedia.</p>`;
@@ -256,9 +281,11 @@ function sideRoute({ t }) {
   <div class="rsum"><div><b>${r.min}</b><small>menit</small></div><div><b>${fmtD(r.m).replace(/ k?m$/, '')}</b><small>${r.m < 1000 ? 'meter' : 'km'}</small></div><div><b>${fmtN(Math.round(r.m * 1.35))}</b><small>langkah</small></div></div>
   ${detour ? `<div class="tip">${ICO('alert')}<span>Jalur ${[...st.closedEdges].map(e => e === 'jembatan' ? 'Jembatan Cinta' : e).join(', ')} ditutup pengelola. Rute dialihkan, +${fmtD(detour)}.</span></div>` : ''}
   <label class="toggle">${ICO('wheelchair')}<span>Ramah kursi roda & stroller<br><small style="color:var(--ink-3);font-weight:500">Hindari tangga dan jembatan</small></span><input type="checkbox" class="switch" data-act="access" ${st.avoidStairs ? 'checked' : ''}></label>
-  <ol class="steps-v"><li><span class="sv start">${ICO('locate')}</span><span class="st"><b>${esc(startName())}</b><small>Titik awal${st.user ? ' (dari QR)' : ''}</small></span></li>
+  <ol class="steps-v"><li><span class="sv start">${ICO('locate')}</span><span class="st"><b>${esc(startName())}</b><small>Titik awal${st.user ? (st.user.src ? ' (ditandai)' : ' (dari QR)') : ''}</small></span></li>
   ${lm.map(z => `<li><span class="sv">${ICO(z.id === '_bridge' ? 'stairs' : 'walk')}</span><span class="st"><b>Lewati ${esc(z.name)}</b><small>${z.id === '_bridge' ? 'Jembatan bertangga' : 'Penanda arah'}</small></span></li>`).join('')}
-  <li><span class="sv end">${ICO('flag')}</span><span class="st"><b>${esc(t.name)}</b><small>Tiba ±${hhmm(wib().min + r.min)} WIB</small></span></li></ol>`;
+  <li><span class="sv end">${ICO('flag')}</span><span class="st"><b>${esc(t.name)}</b><small>Tiba ±${hhmm(wib().min + r.min)} WIB</small></span></li></ol>
+  <button class="btn block" data-act="arrived">${ICO('check')}Sudah sampai di ${esc(t.kind === 'z' ? (PIN_NAME[t.id] || t.name) : t.name)}</button>
+  <p class="fine">Tekan setelah tiba supaya lokasimu diperbarui ke titik ini dan rute berikutnya dihitung dari sini.</p>`;
 }
 // pilihan perencana versi web (versi HP tetap memakai st.planner.interests)
 Object.assign(st.planner, { group: new Set(['dewasa']), cats: new Set(), acts: new Set(), langka: false, pace: 'auto' });
@@ -269,7 +296,7 @@ const PL_ACT_ICO = { wahana: 'ride', show: 'film', foto: 'camera' };
 function sidePlan() {
   const p = st.planner, on = (set, k) => `aria-pressed="${set.has(k)}"`;
   const opt = (pk, k, label, ico, pressed) => `<button class="opt" data-k="${k}" ${pressed}>${ICO(ico)}${esc(label)}</button>`;
-  return `<div class="dt"><div class="dt-eyebrow" style="--c:#ff6a2b">${ICO('sparkle', 'sm')}Itinerary otomatis</div><h2>Susun kunjungan sesuai rombonganmu</h2></div>
+  return `${tripCard()}<div class="dt"><div class="dt-eyebrow" style="--c:#ff6a2b">${ICO('sparkle', 'sm')}Itinerary otomatis</div><h2>Susun kunjungan sesuai rombonganmu</h2></div>
   <div class="loccard ${st.user ? '' : 'empty'}"><span class="dotblue"></span><span><b>Mulai dari ${esc(startName())}</b><small>${st.user ? 'Lokasi dari QR' : 'Belum pindai QR, dianggap dari pintu utama'}</small></span><button class="btn sm ghost" data-act="qr">${ICO('qr', 'sm')}Ganti</button></div>
   <div class="sect">Siapa saja yang ikut? <span>pilih semua yang sesuai</span></div>
   <div class="opts" data-pk="group">${PLAN_GROUP_KEYS.map(k => opt('group', k, PLAN.groups[k].label, PL_GROUP_ICO[k], on(p.group, k))).join('')}</div>
@@ -300,11 +327,56 @@ function sidePlanRes() {
   return `${head('Itinerary')}<div class="dt"><div class="dt-eyebrow" style="--c:#ff6a2b">${ICO('sparkle', 'sm')}Itinerary kunjungan</div><h2>${P.stops.length} zona dalam ${Math.floor(dur / 60) ? Math.floor(dur / 60) + ' jam ' : ''}${dur % 60 ? (dur % 60) + ' mnt' : ''}</h2><p class="fine" style="margin:4px 0 0">${esc(P.desc)}</p></div>
   <div class="rsum"><div><b>${hhmm(P.start)}</b><small>mulai${P.future ? ' (saat buka)' : ''}</small></div><div><b>${fmtD(P.totalM).replace(/ k?m$/, '')}</b><small>${P.totalM < 1000 ? 'meter' : 'km'} jalan</small></div><div><b>${hhmm(P.end)}</b><small>selesai</small></div></div>
   <ol class="steps-v"><li><span class="sv start">${ICO('locate')}</span><span class="st"><b>${esc(startName())}</b><small>Titik awal</small></span></li>
-  ${P.stops.map((s, i) => { const z = ZMAP[s.id]; return `<li><span class="sv stop">${i + 1}</span><span class="st"><b>${esc(z.name)}</b><small>${s.walk} mnt jalan${s.wait ? ` · tunggu ${s.wait} mnt` : ''} · ±${s.dwell} mnt · ${esc(z.price)}</small>${why(s)}</span><span class="tm">${hhmm(s.arrive)}</span></li>` +
+  ${P.stops.map((s, i) => { const z = ZMAP[s.id]; return `<li><span class="sv stop">${i + 1}</span><span class="st"><b>${esc(z.name)} ${crowdPill(s.id, false)}</b><small>${s.walk} mnt jalan${s.wait ? ` · tunggu ${s.wait} mnt` : ''} · ±${s.dwell} mnt · ${esc(z.price)}</small>${why(s)}</span><span class="tm">${hhmm(s.arrive)}</span></li>` +
     (s.rest ? `<li><span class="sv">${ICO('food', 'sm')}</span><span class="st"><b>Istirahat ${PLAN.restMin} mnt</b><small>${esc(s.rest.food ? s.rest.food.name : 'Tempat duduk terdekat')}${s.rest.toilet ? ' · toilet: ' + esc(s.rest.toilet.name) : ''}</small></span></li>` : ''); }).join('')}
   <li><span class="sv end">${ICO('flag')}</span><span class="st"><b>${esc(ZMAP[P.exit].name)}</b><small>Pintu keluar terdekat</small></span><span class="tm">${hhmm(P.end)}</span></li></ol>
   ${P.excluded.length ? `<details class="excl"><summary>Tidak dimasukkan (${P.excluded.length})</summary><ul>${P.excluded.map(x => `<li><b>${esc(x.name)}</b> · ${esc(x.why)}</li>`).join('')}</ul></details>` : ''}
-  <div class="actions"><button class="btn" data-act="saveplan">${ICO('bookmark')}Simpan</button><button class="btn" data-act="editplan">${ICO('edit')}Ubah</button><button class="btn primary" data-open="z:${P.stops[0].id}">${ICO('play')}Mulai</button></div>`;
+  <div class="actions"><button class="btn" data-act="saveplan">${ICO('bookmark')}Simpan</button><button class="btn" data-act="editplan">${ICO('edit')}Ubah</button><button class="btn primary" data-act="tripstart">${ICO('play')}Mulai</button></div>
+  <p class="fine">Mulai = panduan langkah demi langkah: rute ke zona pertama, lalu tekan <b>Selesai</b> di tiap zona untuk lanjut ke zona berikutnya.</p>`;
+}
+// ---------- itinerary berjalan: satu zona demi satu zona ----------
+const dayKey = () => { const n = wib(); return `${n.date}-${n.month}`; };
+const tripTarget = () => { const T = st.trip; return target('z', T.idx < T.stops.length ? T.stops[T.idx].id : T.exit); };
+function renderTripPins() {
+  clearStopPins(); const T = st.trip; if (!T) return;
+  T.stops.forEach((s, i) => { const z = ZMAP[s.id]; if (!z) return; const cls = s.st === 'done' ? 'done' : s.st === 'skip' ? 'skip' : i === T.idx ? 'cur' : ''; mkPin('stop:' + i, `<div class="stoppin ${cls}">${s.st === 'done' ? ICO('check', 'sm') : i + 1}</div>`, [z.pos[0], (PIN_Y[z.id] || 2.4) + 2.2, z.pos[1]]); });
+}
+function tripRoute(frame) {
+  const T = st.trip; if (!T) return; const t = tripTarget(); const r = pathPts(startPos(), t, { access: T.access });
+  S.clearRoute(); st.plan = null; st.route = r ? { t, r, trip: true } : null;
+  if (r) { S.setRoute(r.pts); if (frame) S.frameRoute(r.pts, {}); }
+  renderTripPins(); st.sel = 'z:' + t.id; S.select(t.id); refreshPins();
+}
+function showTrip(frame = true) { if (!st.trip) return; if (currentView !== 'app') go('app'); tripRoute(frame); $$('.wtabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === 'plan')); show('trip', {}, sideCur.v !== 'trip'); if (!kobiEl.hidden && MQ_MOBILE.matches) kobiEl.hidden = true; }
+function startTrip() {
+  const P = st.plan; if (!P || !P.stops.length) return;
+  st.trip = { day: dayKey(), stops: P.stops.map(s => ({ id: s.id, dwell: s.dwell, st: 'todo' })), idx: 0, exit: P.exit || 'gerbang', access: !!(P.avoidStairs ?? st.avoidStairs), from: startName() };
+  U.setTrip(st.trip); st.plan = null; clearStopPins(); showTrip(true); toast('Itinerary dimulai. Rute ke ' + ZMAP[st.trip.stops[0].id].name);
+}
+function tripDone() {
+  const T = st.trip; if (!T) return; const s = T.stops[T.idx]; if (!s) { endTrip(true); return; }
+  s.st = 'done'; s.at = hhmm(wib().min); const L = zoneLoc(s.id); setUserLoc(L); U.setLoc(L.id); T.idx++; U.setTrip(T);
+  const nx = T.stops[T.idx], sn = id => PIN_NAME[id] || ZMAP[id].name; toast(`${sn(s.id)} selesai. ${nx ? 'Lanjut ke ' + sn(nx.id) : 'Rute ke pintu keluar'}`);
+  showTrip(true);
+}
+function tripSkip() { const T = st.trip; if (!T || T.idx >= T.stops.length) return; const s = T.stops[T.idx]; s.st = 'skip'; T.idx++; U.setTrip(T); toast(ZMAP[s.id].name + ' dilewati'); showTrip(true); }
+function endTrip(finished) { const T = st.trip; st.trip = null; U.setTrip(null); clearRouteState(); st.sel = null; S.select(null); toast(finished ? 'Terima kasih sudah berkunjung! Itinerary selesai.' : 'Itinerary diakhiri'); setTab('home'); }
+function sideTrip() {
+  const T = st.trip; if (!T) return `${head('Itinerary')}<p class="empty-note">Tidak ada itinerary yang sedang berjalan.</p>`;
+  const n = T.stops.length, fin = T.idx >= n, t = tripTarget(), z = ZMAP[t.id], r = st.route && st.route.trip ? st.route.r : null;
+  const done = T.stops.filter(s => s.st === 'done').length, skip = T.stops.filter(s => s.st === 'skip').length, nx = T.stops[T.idx + 1], nz = nx && ZMAP[nx.id];
+  const nm = id => esc(PIN_NAME[id] || ZMAP[id].name), closed = !fin && st.closedZones.has(z.id);
+  const items = T.stops.map((s, i) => { const zz = ZMAP[s.id]; const cls = s.st === 'done' ? 'done' : s.st === 'skip' ? 'skip' : i === T.idx ? 'cur' : ''; return `<li class="${cls}"><span class="sv stop">${s.st === 'done' ? ICO('check', 'sm') : i + 1}</span><span class="st"><b>${esc(zz.name)} ${s.st === 'todo' ? crowdPill(s.id, false) : ''}</b><small>${s.st === 'done' ? 'Selesai ' + esc(s.at || '') : s.st === 'skip' ? 'Dilewati' : i === T.idx ? 'Sedang dituju' : '±' + (s.dwell || 15) + ' mnt di sana'}</small></span></li>`; }).join('');
+  return `${head('Itinerary berjalan')}<div class="dt"><div class="dt-eyebrow" style="--c:#ff6a2b">${ICO('route', 'sm')}${fin ? 'Semua tujuan selesai' : `Tujuan ${T.idx + 1} dari ${n}`}</div><h2>${fin ? 'Menuju ' + esc(z.name) : esc(z.name)}</h2></div>
+  <div class="tripprog"><div class="bar"><i style="width:${Math.min(100, T.idx / n * 100)}%"></i></div><small>${done} selesai${skip ? ` · ${skip} dilewati` : ''} · ${Math.max(0, n - T.idx)} tersisa</small></div>
+  <div class="meta"><span>${ICO('walk', 'sm')}<b>${r ? r.min + ' mnt' : '–'}</b> · ${r ? fmtD(r.m) : 'jalur ditutup'} dari ${esc(startName())}</span>${fin ? '' : crowdPill(z.id)}</div>
+  ${closed ? `<div class="tip">${ICO('alert')}<span><b>${esc(z.name)} sedang ditutup pengelola.</b> Lewati dulu dan lanjut ke tujuan berikutnya.</span></div>` : ''}
+  ${fin ? `<button class="btn primary lg block" data-act="tripend" data-fin="1">${ICO('check')}Selesai, tutup itinerary</button><p class="fine">Rute di peta mengarah ke ${esc(z.name)}. Sampai jumpa lagi di KBS!</p>`
+    : `<button class="btn primary lg block tripdone" data-act="tripdone">${ICO('check')}<span>Selesai di ${nm(z.id)}<small>${nz ? 'lanjut ke ' + nm(nz.id) : 'lanjut ke pintu keluar'}</small></span></button>
+  <div class="actions"><button class="btn" data-open="z:${z.id}">${ICO('info')}Info zona</button><button class="btn" data-act="tripskip">${ICO('skip')}Lewati</button></div>
+  <p class="fine">Tekan <b>Selesai</b> setelah kamu selesai berkeliling di ${nm(z.id)}. Lokasimu dipindah ke sana dan rute ke tujuan berikutnya langsung muncul.</p>`}
+  <ol class="steps-v trip"><li><span class="sv start">${ICO('locate')}</span><span class="st"><b>${esc(T.from || 'Pintu Utama')}</b><small>Titik awal</small></span></li>${items}<li><span class="sv end">${ICO('flag')}</span><span class="st"><b>${esc(ZMAP[T.exit] ? ZMAP[T.exit].name : 'Pintu keluar')}</b><small>Pintu keluar terdekat</small></span></li></ol>
+  ${fin ? '' : `<button class="btn ghost block" data-act="tripend">${ICO('x', 'sm')}Akhiri itinerary</button>`}`;
 }
 function sideJadwal() {
   const n = wib(), now = n.min, open = isOpenNow();
@@ -355,7 +427,7 @@ sideEl.addEventListener('click', e => {
   else if (a === 'route') showRoute(target(t.dataset.k, id));
   else if (a === 'fav') { const f = U.fav; f.has(id) ? f.delete(id) : f.add(id); U.setFav(f); toast(f.has(id) ? 'Disimpan ke favorit' : 'Dihapus dari favorit'); show('zone', { id }, false); }
   else if (a === 'seen') { e.stopPropagation(); const s = U.seen; s.has(id) ? s.delete(id) : s.add(id); U.setSeen(s); if (s.has(id)) toast(`Cap paspor: ${AMAP[id].name} (${s.size}/${DATA.animals.length})`); const card = t.closest('.acard'); card.classList.toggle('isseen', s.has(id)); t.classList.toggle('on', s.has(id)); t.innerHTML = ICO('stamp', 'sm') + (s.has(id) ? 'Sudah dilihat' : 'Sudah lihat'); }
-  else if (a === 'animal') { const was = t.classList.contains('open'); $$('.acard', sideEl).forEach(c => c.classList.remove('open')); if (!was) t.classList.add('open'); const m = modelFor(AMAP[id]); if (m && viewer) viewer.show(m); }
+  else if (a === 'animal') { const was = t.classList.contains('open'); $$('.acard', sideEl).forEach(c => c.classList.remove('open')); if (!was) t.classList.add('open'); const m = modelFor(AMAP[id]); if (m && viewer) { viewer.show(m); const vn = $('.viewer .vname'); if (vn) vn.textContent = AMAP[id].name; } }
   else if (a === 'kobi') { openKobi(); sendKobi(t.dataset.q); }
   else if (a === 'speak') speak(t.dataset.text || '');
   else if (a === 'qr') openQR();
@@ -363,9 +435,18 @@ sideEl.addEventListener('click', e => {
   else if (a === 'saveplan') { const P = st.plan; const plans = U.plans; const n = wib(); plans.unshift({ title: `${P.stops.length} zona · ${Math.round((P.end - P.start) / 60 * 10) / 10} jam`.replace('.', ','), stops: P.stops.map(s => s.id), saved: `${n.date} ${MONTHS[n.month]} ${hhmm(n.min)}` }); U.setPlans(plans.slice(0, 8)); toast('Rencana disimpan ke akunmu'); }
   else if (a === 'logout') logout(); else if (a === 'toadmin') go('admin');
   else if (a === 'editplan') show('plan');
+  else if (a === 'tripstart') startTrip(); else if (a === 'tripdone') tripDone(); else if (a === 'tripskip') tripSkip(); else if (a === 'tripresume') showTrip(true);
+  else if (a === 'tripend') { if (t.dataset.fin || confirm('Akhiri itinerary? Progres kunjunganmu tidak disimpan.')) endTrip(!!t.dataset.fin); }
+  else if (a === 'arrived') arrived();
   else if (a === 'rate') { $$('[data-act="rate"]', sideEl).forEach(b => b.disabled = true); BE.rate(+id).then(ok => toast(ok ? 'Terima kasih! Penilaianmu membantu pengelola KBS.' : 'Penilaian belum terkirim. Coba lagi nanti.')); }
 });
-sideEl.addEventListener('change', e => { if (e.target.matches('[data-act="access"]')) { st.avoidStairs = e.target.checked; dcache = null; if (st.route) showRoute(st.route.t); } });
+sideEl.addEventListener('change', e => { if (e.target.matches('[data-act="access"]')) { st.avoidStairs = e.target.checked; dcache = null; if (st.trip) st.trip.access = st.avoidStairs; rerouteActive(); } });
+// hitung ulang rute yang sedang tampil (rute biasa atau itinerary berjalan), mis. setelah lokasi/jalur berubah
+function rerouteActive() { if (st.route && st.route.trip) { tripRoute(false); show('trip', {}, false); return true; } if (st.route) { showRoute(st.route.t); return true; } return false; }
+function arrived() {
+  const t = st.route && st.route.t; if (!t) return; const L = t.kind === 'z' ? zoneLoc(t.id) : poiLoc(t.id); setUserLoc(L); U.setLoc(L.id); clearRouteState();
+  toast('Lokasimu diperbarui: ' + L.name); t.kind === 'z' ? openZone(t.id) : openPoi(t.id);
+}
 sideEl.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.acard')) { e.preventDefault(); e.target.click(); } });
 
 function openZone(id) { if (currentView !== 'app') return; st.sel = 'z:' + id; S.select(id); S.flyToZone(id, {}); show('zone', { id }); st.sel = 'z:' + id; S.select(id); refreshPins(); postBridge('zone', { id }); }
@@ -381,6 +462,17 @@ function clearStopPins() { Object.keys(pinEls).filter(k => k.startsWith('stop:')
 // viewer
 const viewerCanvas = document.createElement('canvas'); let viewer = null;
 const modelFor = an => !an ? null : (MODEL[an.id] ? an.id : an.model);
+let vBig = null; const vback = document.createElement('div'); vback.className = 'vback'; vback.hidden = true; document.body.append(vback); vback.onclick = () => setViewerBig(false);
+function setViewerBig(on) {
+  if (on && !vBig) { const v = $('.viewer', sideEl); if (!v) return; const ph = document.createComment('viewer'); v.before(ph); document.body.append(v); v.classList.add('big'); vback.hidden = false; vBig = { v, ph }; }
+  else if (!on && vBig) { const { v, ph } = vBig; v.classList.remove('big'); if (ph.parentNode) ph.replaceWith(v); else v.remove(); vback.hidden = true; vBig = null; }
+  else return;
+  const b = $('.viewer [data-vbig]'); if (b) { b.innerHTML = ICO(on ? 'x' : 'expand', 'sm'); b.setAttribute('aria-label', on ? 'Tutup tampilan besar' : 'Tampilan besar'); b.title = on ? 'Tutup' : 'Tampilan besar'; }
+  const h = $('.viewer .vhint'); if (h) h.textContent = on ? (MQ_MOBILE.matches ? '· geser untuk memutar, cubit untuk zoom' : '· seret untuk memutar, scroll untuk zoom') : '· seret untuk memutar';
+  if (viewer) viewer.resetZoom();
+}
+document.addEventListener('click', e => { const z = e.target.closest('[data-vz]'); if (z && viewer) { viewer.zoomBy(z.dataset.vz === 'in' ? 1.25 : 0.8); return; } if (e.target.closest('[data-vbig]')) setViewerBig(!vBig); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && vBig) setViewerBig(false); });
 function attachViewer() { const slot = $('.viewer', sideEl); if (!slot) { if (viewer) viewer.setActive(false); return; } slot.prepend(viewerCanvas); if (!viewer) viewer = createViewer(viewerCanvas); viewer.setActive(true); viewer.show(slot.dataset.model); }
 
 // chips & map controls
@@ -421,7 +513,7 @@ const qrModal = $('#qr-modal');
 $('#qr-list').innerHTML = DATA.qr.map(x => `<button data-q="${x.id}">${ICO('qr')}<span><b>${esc(x.name)}</b><small>${esc(x.hint)}</small></span></button>`).join('');
 function openQR() { qrModal.hidden = false; qrModal.classList.remove('scanning'); $('#qr-list button').focus(); }
 qrModal.addEventListener('click', e => { if (e.target === qrModal || e.target.closest('[data-close]')) qrModal.hidden = true; const b = e.target.closest('[data-q]'); if (!b) return; qrModal.classList.add('scanning');
-  setTimeout(() => { qrModal.hidden = true; const qq = QMAP[b.dataset.q]; setUserLoc(qq); U.setLoc(qq.id); if (BE.on) BE.logScan(qq.id, 'menu'); toast('Lokasi terdeteksi: ' + qq.name); S.flyToPoint(qq.pos, { dist: 60 }); if (st.route) showRoute(st.route.t); else show(sideCur.v, sideCur.p, false); }, 700); });
+  setTimeout(() => { qrModal.hidden = true; const qq = QMAP[b.dataset.q]; setUserLoc(qq); U.setLoc(qq.id); if (BE.on) BE.logScan(qq.id, 'menu'); toast('Lokasi terdeteksi: ' + qq.name); S.flyToPoint(qq.pos, { dist: 60 }); if (!rerouteActive()) show(sideCur.v, sideCur.p, false); }, 700); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { qrModal.hidden = true; } });
 
 // banner
@@ -497,7 +589,7 @@ async function sendKobi(text) {
 // ADMIN CONSOLE
 // ============================================================
 let adminPage = 'ringkasan';
-const ADMIN_TITLES = { ringkasan: ['Ringkasan', 'Kondisi layanan Jelajah KBS hari ini'], peta: ['Peta & status', 'Buka-tutup zona, fasilitas, dan jalur. Perubahan langsung tampil di peta pengunjung.'], lokasi: ['Data lokasi', 'Verifikasi titik lokasi agar informasi pengunjung akurat'], jadwal: ['Jadwal', 'Jadwal feeding dan pertunjukan yang tampil di aplikasi pengunjung'], pengumuman: ['Pengumuman & riwayat', 'Kirim info ke pengunjung dan lihat riwayat perubahan'] };
+const ADMIN_TITLES = { ringkasan: ['Ringkasan', 'Kondisi layanan Jelajah KBS hari ini'], peta: ['Peta & status', 'Buka-tutup zona, fasilitas, dan jalur. Perubahan langsung tampil di peta pengunjung.'], keramaian: ['Keramaian', 'Laporkan tingkat keramaian tiap zona. Pengunjung langsung melihatnya di peta, halaman zona, dan itinerary.'], lokasi: ['Data lokasi', 'Verifikasi titik lokasi agar informasi pengunjung akurat'], jadwal: ['Jadwal', 'Jadwal feeding dan pertunjukan yang tampil di aplikasi pengunjung'], pengumuman: ['Pengumuman & riwayat', 'Kirim info ke pengunjung dan lihat riwayat perubahan'] };
 $('.anav').addEventListener('click', e => { const b = e.target.closest('[data-page]'); if (b) enterAdmin(b.dataset.page); });
 $('#as-visitor').onclick = () => go('app');
 $('#adm-logout').onclick = logout;
@@ -505,7 +597,7 @@ function enterAdmin(page) {
   adminPage = page; $$('.anav button').forEach(b => b.classList.toggle('on', b.dataset.page === page));
   $('#adm-avatar').textContent = initials(session ? session.name : ''); $('#adm-name').textContent = session ? session.name : ''; $('#adm-email').textContent = session ? session.email : '';
   $('#atitle').textContent = ADMIN_TITLES[page][0]; $('#asub').textContent = ADMIN_TITLES[page][1];
-  const R = { ringkasan: admRingkasan, peta: admPeta, lokasi: admLokasi, jadwal: admJadwal, pengumuman: admPengumuman }[page];
+  const R = { ringkasan: admRingkasan, peta: admPeta, keramaian: admKeramaian, lokasi: admLokasi, jadwal: admJadwal, pengumuman: admPengumuman }[page];
   $('#acontent').innerHTML = R(); $('#acontent').scrollTop = 0;
   if (page === 'ringkasan' && BE.on && !enterAdmin.loading) { enterAdmin.loading = true; BE.loadStats().finally(() => { enterAdmin.loading = false; if (currentView === 'admin' && adminPage === 'ringkasan') { $('#acontent').innerHTML = admRingkasan(); bindAdmin(); } }); }
   if (page === 'peta') { mountMap($('#adm-mapslot')); clearRouteState(); S.select(null); st.sel = null; S.overview(0.6); } else mountMap(null);
@@ -559,6 +651,22 @@ function admPeta() {
   const rows = items.map((it, i) => { const c = isClosed(it); const h = it.g !== grp ? `<div class="grp">${it.g}</div>` : ''; grp = it.g; return h + `<div class="srow" data-row="${it.k}:${it.id}"><span class="sn"><b>${esc(itemName(it))}</b><small>${it.k === 'z' ? esc(ZMAP[it.id].price) : it.k === 'p' ? POI_T[PMAP[it.id].type].label : 'Jalur pejalan kaki'}</small></span><span class="state ${c ? 'shut' : 'open'}">${c ? 'Tutup' : 'Buka'}</span><input type="checkbox" class="switch" data-st="${i}" ${c ? '' : 'checked'} aria-label="${esc(itemName(it))} buka"></div>`; }).join('');
   return `<div class="mapgrid"><div class="mapcard" id="adm-mapslot"></div><div class="card statuspanel"><div class="card-h"><h3>Status operasional</h3></div><label for="st-q" class="sr">Cari</label><input type="search" id="st-q" placeholder="Cari zona atau fasilitas…">${rows}</div></div>`;
 }
+function setCrowd(id, lvl) {
+  const z = ZMAP[id]; if (!z) return; const cur = crowdOf(id);
+  if (lvl < 0) { if (!st.crowd[id]) return; delete st.crowd[id]; addLog(`Laporan keramaian ${z.name} dihapus`); }
+  else { if (cur && cur.lvl === lvl && Date.now() - cur.at < 60e3) return; st.crowd[id] = { lvl, at: Date.now() }; addLog(`Keramaian ${z.name}: ${CROWD[lvl].label}`); }
+  if (BE.on) BE.setCrowd(id, lvl < 0 ? null : lvl); else saveOps(); refreshPins();
+}
+function admKeramaian() {
+  const zones = ZONES.filter(z => z.cat !== 'staf'), counts = [0, 0, 0, 0]; let fresh = 0;
+  zones.forEach(z => { const c = crowdOf(z.id); if (c) { counts[c.lvl]++; fresh++; } });
+  let grp = ''; const rows = zones.slice().sort((a, b) => ['satwa', 'wahana', 'layanan'].indexOf(a.cat) - ['satwa', 'wahana', 'layanan'].indexOf(b.cat)).map(z => {
+    const c = crowdOf(z.id), old = !c && st.crowd[z.id]; const h = z.cat !== grp ? `<div class="grp">${CAT[z.cat].label}</div>` : ''; grp = z.cat;
+    return h + `<div class="srow crow" data-cz="${z.id}"><span class="sn"><b>${esc(z.name)}</b><small>${c ? 'Dilaporkan ' + hhmm(wibMinOf(c.at)) + ' WIB' : old ? 'Laporan terakhir sudah lebih dari 3 jam' : 'Belum ada laporan'}</small></span><div class="cseg" role="group" aria-label="Keramaian ${esc(z.name)}">${CROWD.map(L => `<button type="button" data-cl="${L.k}" class="c${L.k}" aria-pressed="${!!c && c.lvl === L.k}">${L.label}</button>`).join('')}<button type="button" data-cl="-1" class="clr" aria-label="Hapus laporan ${esc(z.name)}" title="Hapus laporan">${ICO('x', 'sm')}</button></div></div>`;
+  }).join('');
+  return `<div class="kpis">${CROWD.map((L, i) => `<div class="kpi crowdk c${i}"><small><i></i>${L.label}</small><b>${counts[i]}</b><div class="sub">${esc(L.hint)}</div></div>`).join('')}</div>
+  <div class="card"><div class="card-h"><h3>Laporan per zona</h3><div class="r fine">${fresh} dari ${zones.length} zona dilaporkan · laporan kedaluwarsa setelah 3 jam</div></div><label for="cr-q" class="sr">Cari</label><input type="search" id="cr-q" placeholder="Cari zona…">${rows}</div>`;
+}
 function admLokasi() {
   const rows = [...ZONES.map(z => ({ k: 'z', o: z, type: CAT[z.cat].label })), ...POIS.map(p => ({ k: 'p', o: p, type: POI_T[p.type].label }))];
   const f = admLokasi.filter || 'semua'; const list = rows.filter(r => f === 'semua' || (f === 'belum') === !st.verified.has(r.k + ':' + r.o.id)); const pct = Math.round(st.verified.size / rows.length * 100);
@@ -587,6 +695,10 @@ function bindAdmin() {
     const items = ADMIN_STATUS(); $$('[data-st]', c).forEach(sw => sw.onchange = () => { const it = items[+sw.dataset.st]; setClosed(it, !sw.checked); const row = sw.closest('.srow'); const s = $('.state', row); s.textContent = sw.checked ? 'Buka' : 'Tutup'; s.className = 'state ' + (sw.checked ? 'open' : 'shut'); });
     $$('.srow', c).forEach(r => r.addEventListener('click', e => { if (e.target.matches('input')) return; const [k, id] = r.dataset.row.split(':'); if (k === 'z') { S.flyToZone(id, {}); S.select(id); } else if (k === 'p') { S.flyToPoint(PMAP[id].pos, { dist: 32 }); S.selectPoint(PMAP[id].pos); } else { S.flyToPoint(NODES.I, { dist: 30 }); S.selectPoint(NODES.I); } }));
     $('#st-q').oninput = e => { const s = norm(e.target.value); $$('.srow', c).forEach(r => r.hidden = s && !norm(r.textContent).includes(s)); };
+  }
+  if (adminPage === 'keramaian') {
+    $$('[data-cl]', c).forEach(b => b.onclick = () => { const id = b.closest('[data-cz]').dataset.cz, lvl = +b.dataset.cl; setCrowd(id, lvl); const y = $('#acontent').scrollTop; enterAdmin('keramaian'); $('#acontent').scrollTop = y; toast(lvl < 0 ? 'Laporan dihapus' : `${ZMAP[id].name}: ${CROWD[lvl].label}`); });
+    $('#cr-q').oninput = e => { const q = norm(e.target.value); $$('.crow', c).forEach(r => r.hidden = q && !norm(r.textContent).includes(q)); };
   }
   if (adminPage === 'lokasi') {
     $('#lok-f').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { admLokasi.filter = b.dataset.f; enterAdmin('lokasi'); } };
