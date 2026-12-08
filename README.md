@@ -33,7 +33,7 @@ Prototype project team 5
 | Info keramaian | Selesai | Tiga tingkat (Sepi/Sedang/Ramai) di peta, halaman zona, itinerary, dan jawaban Kobi |
 | Update realtime tanpa refresh | Selesai | Supabase Realtime: status, keramaian, pengumuman, jadwal, konten zona/fasilitas/satwa; sinkron ulang otomatis setelah koneksi putus |
 | GPS realtime | Selesai | Geolocation browser + batas kawasan dari OpenStreetMap (Nominatim); lat/lon diproyeksikan langsung ke peta |
-| Peta skala nyata | Selesai | Batas lahan, jalur, kolam, jalan raya, dan posisi zona dari OpenStreetMap (`node tools/peta-osm.mjs`); 1 unit = 5 m. Danau perahu, Jembatan Cinta, dan 4 wahana tanpa data OSM masih perkiraan |
+| Peta skala nyata | Selesai | Batas lahan, jalur, kolam, dan jalan raya dari OpenStreetMap; letak kandang, wahana, fasilitas, dan jalan pengunjung dari Peta Interaktif resmi KBS (surabayazoo.co.id). Disusun oleh `node tools/peta-osm.mjs`; 1 unit = 5 m, luas lahan 15,5 ha (resmi ± 15 ha). Bentuk danau perahu, Jembatan Cinta, dan GIZ Park masih perkiraan |
 | Tampilan HP: peta penuh + panel geser | Selesai | Panel bawah bisa ditarik naik-turun (peta penuh / setengah / panel penuh) |
 | Jadwal feeding & pertunjukan | Selesai | Pengingat selama tab terbuka |
 | Akun pengunjung | Selesai | Favorit, paspor stamp, rencana tersimpan, survei kepuasan |

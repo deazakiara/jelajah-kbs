@@ -1,8 +1,9 @@
 // ============================================================
-// PETA SKALA NYATA — menyusun geometri peta dari OpenStreetMap
+// PETA SKALA NYATA — menyusun geometri peta dari peta resmi KBS + OpenStreetMap
 // ------------------------------------------------------------
 // Membaca tools/osm-kbs.json (cuplikan Overpass API; © kontributor OpenStreetMap, ODbL)
-// lalu menulis ulang bagian geometri di src/data.js: batas lahan, danau, jalan raya,
+// dan tools/kbs-resmi.json (peta interaktif resmi KBS di surabayazoo.co.id: titik satwa & fasilitas,
+// poligon kandang, jalan pengunjung), lalu menulis ulang bagian geometri di src/data.js: batas lahan, danau, jalan raya,
 // graf jalur pejalan kaki, dan posisi zona / fasilitas / titik QR.
 //
 // Koordinat dunia = proyeksi lurus dari lintang-bujur:
@@ -30,6 +31,14 @@ const centroid = pl => [pl.reduce((s, p) => s + p[0], 0) / pl.length, pl.reduce(
 const pt = name => { const o = osm.points.find(p => p.name === name); if (!o) throw new Error('titik OSM tidak ada: ' + name); return P(o.p); };
 const pts = name => osm.points.filter(p => p.name === name).map(o => P(o.p));
 const bld = name => { const o = osm.buildings.find(b => b.name === name); if (!o) throw new Error('bangunan OSM tidak ada: ' + name); return centroid(o.g.slice(0, -1).map(P)); };
+// Peta interaktif resmi KBS (surabayazoo.co.id): titik satwa/fasilitas, poligon kandang, dan jalan pengunjung.
+const res = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/kbs-resmi.json'), 'utf8'));
+const RES = res.items.map(o => ({ ...o, q: o.g.map(P) }));
+const rAll = (name, t) => RES.filter(o => o.n === name && (!t || o.t === t)).map(o => centroid(o.t === 'g' ? o.q.slice(0, -1) : o.q));
+const rp = (name, t) => { const a = rAll(name, t); if (!a.length) throw new Error('peta resmi tidak punya: ' + name); return a[0]; };
+const CAGES = RES.filter(o => o.t === 'g').map(o => o.q.slice(0, -1));
+const inCage = p => CAGES.some(g => inPoly(p, g));
+const report = [];
 
 // ---------------- LAHAN ----------------
 const landFull = osm.land.slice(0, -1).map(P);
@@ -40,9 +49,21 @@ const bbox = { x0: Math.min(...land.map(p => p[0])), x1: Math.max(...land.map(p 
 // ---------------- GRAF JALUR (footway + jalan servis di dalam kawasan) ----------------
 let V = {}; let E = new Map(); const ek = (a, b) => a < b ? a + '|' + b : b + '|' + a;
 const addE = (a, b, f) => { if (a !== b && !E.has(ek(a, b))) E.set(ek(a, b), { a, b, ...(f || {}) }); };
-for (const w of osm.paths) { if (w.bridge) continue; for (let i = 0; i < w.nodes.length; i++) { const id = 'o' + w.nodes[i]; V[id] = P(w.g[i]); if (i) addE('o' + w.nodes[i - 1], id); } }
+for (const w of osm.paths) { if (w.bridge) continue;
+  { const g = w.g.map(P); let n = 0, c = 0; for (let i = 1; i < g.length; i++) { const k = Math.max(1, Math.ceil(dist(g[i - 1], g[i]) / 0.5)); for (let j = 0; j <= k; j++) { const p = [g[i - 1][0] + (g[i][0] - g[i - 1][0]) * j / k, g[i - 1][1] + (g[i][1] - g[i - 1][1]) * j / k]; if (!inPoly(p, landFull)) continue; n++; if (inCage(p)) c++; } } if (n && c / n > 0.3) { report.push(`  jalan OSM ${w.id} dibuang: ${(c / n * 100).toFixed(0)}% menembus kandang di peta resmi (jalan servis)`); continue; } }
+  for (let i = 0; i < w.nodes.length; i++) { const id = 'o' + w.nodes[i]; V[id] = P(w.g[i]); if (i) addE('o' + w.nodes[i - 1], id); } }
 const keep = id => inPoly(V[id], landFull) && landD(V[id]) > 0.35;
 for (const [k, e] of [...E]) if (!keep(e.a) || !keep(e.b)) E.delete(k);
+// jalan pengunjung di peta resmi yang belum ada di OSM (mis. jalan keliling danau) ditambahkan
+{ const segs = [...E.values()].map(e => [V[e.a], V[e.b]]); const cov = p => segs.some(([a, b]) => segD(p, a, b) < 1.8); let rn = 0, tot = 0;
+  for (const o of RES.filter(o => o.t === 'l')) { const S = []; for (let i = 1; i < o.q.length; i++) { const a = o.q[i - 1], b = o.q[i], n = Math.max(1, Math.ceil(dist(a, b) / 0.6)); for (let j = i === 1 ? 0 : 1; j <= n; j++) S.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]); }
+    const ok = S.map(p => inPoly(p, landFull) && landD(p) > 0.35), c = S.map(cov);
+    for (let i = 0; i < S.length; i++) { if (c[i] || !ok[i]) continue; let j = i; while (j + 1 < S.length && !c[j + 1] && ok[j + 1]) j++;
+      const a = i > 0 && ok[i - 1] ? i - 1 : i, b = j + 1 < S.length && ok[j + 1] ? j + 1 : j; const run = dp(S.slice(a, b + 1), 0.3); let len = 0; for (let k = 1; k < run.length; k++) len += dist(run[k - 1], run[k]);
+      if (len >= 2.5) { const ids = run.map(p => { const id = 'r' + (rn++); V[id] = p; return id; }); for (let k = 1; k < ids.length; k++) addE(ids[k - 1], ids[k]); tot += len; } i = j; } }
+  report.push(`  jalan dari peta resmi yang ditambahkan: ${(tot * 5).toFixed(0)} m`); }
+// persilangan tanpa simpul bersama → dipecah di titik potong
+{ let n = 0, again = true; while (again && n < 400) { again = false; const es = [...E]; outer: for (let i = 0; i < es.length; i++) for (let j = i + 1; j < es.length; j++) { const [k1, e1] = es[i], [k2, e2] = es[j]; if (e1.a === e2.a || e1.a === e2.b || e1.b === e2.a || e1.b === e2.b) continue; const a = V[e1.a], b = V[e1.b], c = V[e2.a], d = V[e2.b]; const den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]); if (Math.abs(den) < 1e-9) continue; const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den, u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den; if (t <= 0.02 || t >= 0.98 || u <= 0.02 || u >= 0.98) continue; const id = 'x' + (n++); V[id] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; E.delete(k1); E.delete(k2); addE(e1.a, id); addE(id, e1.b); addE(e2.a, id); addE(id, e2.b); again = true; break outer; } } }
 const adj = () => { const g = {}; for (const e of E.values()) { (g[e.a] = g[e.a] || []).push(e.b); (g[e.b] = g[e.b] || []).push(e.a); } return g; };
 // ujung buntu yang hampir menyentuh jalur lain disambungkan (di OSM kadang tidak berbagi simpul)
 { const g = adj(); let n = 0; for (const id of Object.keys(g)) { if (g[id].length !== 1) continue; let best = null; for (const [k, e] of E) { if (e.a === id || e.b === id) continue; const d = segD(V[id], V[e.a], V[e.b]); if (d < 2.2 && (!best || d < best.d)) best = { d, k, e, t: segT(V[id], V[e.a], V[e.b]) }; } if (!best) continue; const { e, t, k } = best; if (t < 0.1) addE(id, e.a); else if (t > 0.9) addE(id, e.b); else { const nid = 's' + (n++); V[nid] = [V[e.a][0] + (V[e.b][0] - V[e.a][0]) * t, V[e.a][1] + (V[e.b][1] - V[e.a][1]) * t]; E.delete(k); addE(e.a, nid); addE(nid, e.b); addE(id, nid); } } }
@@ -73,23 +94,31 @@ const tunnel = osm.paths.find(w => w.tunnel).g.map(P); const TIJ_END = tunnel[tu
 { const T = [-11.5, 1]; let best = null; for (const [k, e] of E) { const L = dist(V[e.a], V[e.b]); if (L < 5.2) continue; const m = [(V[e.a][0] + V[e.b][0]) / 2, (V[e.a][1] + V[e.b][1]) / 2]; const d = dist(m, T); if (!best || d < best.d) best = { d, k, e, m }; }
   if (!best || best.d > 9) throw new Error('tidak ada ruas untuk jembatan'); const { e, k, m } = best; E.delete(k); const [w, ea] = V[e.a][0] < V[e.b][0] ? [e.a, e.b] : [e.b, e.a]; rename(w, 'J'); rename(ea, 'I2'); V.I = m; addE('J', 'I', { s: true, id: 'jembatan' }); addE('I', 'I2', { s: true, id: 'jembatan' }); }
 rename(nearestV(bld('Wisata Perahu'), ['I', 'J', 'I2', 'A', 'PL']), 'H');
+{ const g = adj(); const seen = new Set(['A']); const st = ['A']; while (st.length) for (const y of g[st.pop()]) if (!seen.has(y)) { seen.add(y); st.push(y); } let cut = 0; for (const [k, e] of [...E]) if (!seen.has(e.a)) { cut += dist(V[e.a], V[e.b]); E.delete(k); } for (const id of Object.keys(V)) if (!seen.has(id)) delete V[id]; if (cut > 60) throw new Error('graf jalur terputus: ' + (cut * 5).toFixed(0) + ' m tidak tersambung ke gerbang'); if (cut) report.push(`  ${(cut * 5).toFixed(0)} m jalur terpisah dari jaringan utama dibuang`); }
 // nama simpul lain: n1..nN, urut utara→selatan
 { const ids = Object.keys(adj()).filter(i => !['A', 'PL', 'H', 'I', 'J', 'I2'].includes(i)).sort((a, b) => V[a][1] - V[b][1] || V[a][0] - V[b][0]); ids.forEach((id, i) => rename(id, 'n' + (i + 1))); }
 for (const id of Object.keys(V)) if (!adj()[id]) delete V[id];
 const vSouth = nearestV(SOUTH_TIP);
 const EDGES = [...E.values()]; const pathD = p => Math.min(...EDGES.filter(e => e.a !== 'PL' && e.b !== 'PL').map(e => segD(p, V[e.a], V[e.b])));
-{ const g = adj(); const seen = new Set(['A']); const st = ['A']; while (st.length) for (const y of g[st.pop()]) if (!seen.has(y)) { seen.add(y); st.push(y); } if (seen.size !== Object.keys(g).length) throw new Error('graf jalur terputus: ' + seen.size + '/' + Object.keys(g).length); }
 
 // ---------------- AIR ----------------
-// Kolam timur (Pulau Siamang): tiga poligon air OSM → satu elips; dua pulau = celah di antara poligon.
+// Kolam timur (Pelikan): tiga poligon air OSM → satu elips; dua pulau = celah di antara poligon.
 const eastW = osm.water.map(w => w.g.map(P)).filter(g => centroid(g)[0] > 30); const ea = eastW.flat();
-const fitLake = l => { const hit = () => EDGES.some(e => { const a = V[e.a], b = V[e.b], n = Math.ceil(dist(a, b) / 0.5) + 1; for (let i = 0; i <= n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, z = a[1] + (b[1] - a[1]) * i / n; if (((x - l.c[0]) / (l.rx + 1.3)) ** 2 + ((z - l.c[1]) / (l.rz + 1.3)) ** 2 < 1) return true; } return false; }); let n = 0; while (hit() && n++ < 40) { l.rx -= 0.2; l.rz -= 0.2; } l.rx = r1(l.rx); l.rz = r1(l.rz); return l; };
+const fitLake = l => { const hit = () => EDGES.some(e => { const a = V[e.a], b = V[e.b], n = Math.ceil(dist(a, b) / 0.5) + 1; for (let i = 0; i <= n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, z = a[1] + (b[1] - a[1]) * i / n; if (((x - l.c[0]) / (l.rx + 1.3)) ** 2 + ((z - l.c[1]) / (l.rz + 1.3)) ** 2 < 1) return true; } return false; }); let n = 0; while (hit() && n++ < 60) { l.rx -= 0.2; l.rz -= 0.2; } l.rx = r1(l.rx); l.rz = r1(l.rz); return l; };
 const lakeE = fitLake({ id: 'danau-timur', c: R1([(Math.min(...ea.map(p => p[0])) + Math.max(...ea.map(p => p[0]))) / 2, (Math.min(...ea.map(p => p[1])) + Math.max(...ea.map(p => p[1]))) / 2]), rx: (Math.max(...ea.map(p => p[0])) - Math.min(...ea.map(p => p[0]))) / 2, rz: (Math.max(...ea.map(p => p[1])) - Math.min(...ea.map(p => p[1]))) / 2 });
-lakeE.islands = [{ c: [r1(lakeE.c[0] + 0.4), r1(lakeE.c[1] - 2.3)], r: 1.7, kind: 'aoudad' }, { c: [r1(lakeE.c[0] - 1.2), r1(lakeE.c[1] + 3)], r: 1.5, kind: 'siamang' }];
-// Danau perahu di tengah: TIDAK digambar di OSM. Diperkirakan dari jalur melingkar yang mengelilinginya dan titik
-// "Bekantan" / "Rusa Bawean" (pulau-pulaunya) serta bangunan "Wisata Perahu" (dermaga) di tepi selatan.
-const lakeN = fitLake({ id: 'danau-utara', est: true, c: [-10, -13.5], rx: 13, rz: 7.5 });
-{ const cand = [...pts('Bekantan'), ...pts('Rusa Bawean')].filter(p => ((p[0] - lakeN.c[0]) / (lakeN.rx - 2.6)) ** 2 + ((p[1] - lakeN.c[1]) / (lakeN.rz - 2.6)) ** 2 < 1); const isl = []; for (const p of cand) if (isl.every(q => dist(p, q) > 6)) isl.push(p); lakeN.islands = isl.slice(0, 3).map((p, i) => ({ c: R1(p), r: i ? 2 : 2.4, kind: 'bekantan' })); }
+lakeE.islands = [{ c: [r1(lakeE.c[0] + 0.4), r1(lakeE.c[1] - 2.3)], r: 1.7, kind: 'pelikan' }, { c: [r1(lakeE.c[0] - 1.2), r1(lakeE.c[1] + 3)], r: 1.5, kind: 'pelikan' }];
+// Danau perahu di tengah: tidak digambar sebagai air di OSM maupun peta resmi, tetapi peta resmi memuat dua pulaunya
+// (poligon "Kandang Rusa Bawean dan Bekantan") dan jalan yang mengelilinginya. Danau = elips yang membungkus kedua pulau,
+// dikecilkan sampai tidak menyentuh jalan; pulau = lingkaran seluas poligon resminya (dibatasi agar perahu bisa lewat).
+const ISL = RES.filter(o => o.t === 'g' && o.n === 'Kandang Rusa Bawean dan Bekantan').map(o => o.q.slice(0, -1));
+const polyArea = g => Math.abs(g.reduce((s, p, i) => { const q = g[(i + 1) % g.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+const ia = ISL.flat(); const ix0 = Math.min(...ia.map(p => p[0])), ix1 = Math.max(...ia.map(p => p[0])), iz0 = Math.min(...ia.map(p => p[1])), iz1 = Math.max(...ia.map(p => p[1]));
+const lakeN = (() => { const S = []; for (const e of EDGES) { const a = V[e.a], b = V[e.b], n = Math.ceil(dist(a, b) / 0.5) + 1; for (let i = 0; i <= n; i++) S.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); }
+  const c0 = [(ix0 + ix1) / 2, (iz0 + iz1) / 2], near = S.filter(p => dist(p, c0) < 30), RX = (ix1 - ix0) / 2 + 3, RZ = (iz1 - iz0) / 2 + 3; let best = null;
+  for (let cx = c0[0] - 3; cx <= c0[0] + 3; cx += 0.5) for (let cz = c0[1] - 3; cz <= c0[1] + 3; cz += 0.5) for (let rx = RX; rx >= 6; rx -= 0.4) for (let rz = RZ; rz >= 6; rz -= 0.4) { if (best && rx * rz <= best.a) break; if (near.every(p => ((p[0] - cx) / (rx + 1.3)) ** 2 + ((p[1] - cz) / (rz + 1.3)) ** 2 >= 1)) { best = { a: rx * rz, cx, cz, rx, rz }; break; } }
+  return { id: 'danau-utara', c: R1([best.cx, best.cz]), rx: r1(best.rx), rz: r1(best.rz) }; })();
+lakeN.islands = ISL.map(g => { const c = centroid(g); let r = Math.sqrt(polyArea(g) / Math.PI); const fits = rr => { for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2, x = c[0] + Math.cos(a) * rr, z = c[1] + Math.sin(a) * rr; if (((x - lakeN.c[0]) / (lakeN.rx - 3.3)) ** 2 + ((z - lakeN.c[1]) / (lakeN.rz - 2.9)) ** 2 > 1) return false; } return true; }; while (r > 1.5 && !fits(r)) r -= 0.1; return { c: R1(c), r: r1(r), kind: 'bekantan' }; }).sort((a, b) => b.r - a.r);
+{ const [a, b] = lakeN.islands; if (b) { const gap = dist(a.c, b.c) - a.r - b.r; if (gap < 1.6) { const cut = (1.6 - gap) / 2; a.r = r1(a.r - cut); b.r = r1(b.r - cut); } } }
 const LAKES = [lakeN, lakeE];
 const inLake = (p, pad) => LAKES.some(l => ((p[0] - l.c[0]) / (l.rx + pad)) ** 2 + ((p[1] - l.c[1]) / (l.rz + pad)) ** 2 < 1);
 // kolam berbentuk L di barat laut (poligon OSM apa adanya)
@@ -112,55 +141,59 @@ const ROADS = [['Jl. Setail', /Setail/, 3.2], ['Jl. Diponegoro', /Diponegoro/, 4
 for (const r of ROADS) r.pts = r.pts.map(p => { const need = r.w / 2 + 1.5; const ins = inPoly(p, landFull); if (!ins && landD(p) >= need) return p; let q = null, qd = 1e9; for (let i = 0; i < landFull.length; i++) { const a = landFull[i], b = landFull[(i + 1) % landFull.length], t = segT(p, a, b), c = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d = dist(p, c); if (d < qd) { qd = d; q = { c, n: [(b[1] - a[1]) / dist(a, b), -(b[0] - a[0]) / dist(a, b)] }; } } let n = q.n; if (inPoly([q.c[0] + n[0] * 0.5, q.c[1] + n[1] * 0.5], landFull)) n = [-n[0], -n[1]]; return R1([q.c[0] + n[0] * need, q.c[1] + n[1] * need]); });
 
 // ---------------- ZONA ----------------
-// [x, z, r, sumber]  sumber: nama titik/bangunan OSM, atau 'perkiraan' bila OSM tidak punya datanya.
+// Letak zona. Urutan sumber: peta interaktif resmi KBS (kandang/titik), lalu OSM (bangunan), lalu perkiraan.
 const mid = (...ps) => [ps.reduce((s, p) => s + p[0], 0) / ps.length, ps.reduce((s, p) => s + p[1], 0) / ps.length];
+const K = n => rp('Kandang ' + n, 'g');
 const ZP = {
-  gerbang: { p: [V.A[0] + (GATE.pos[0] - V.A[0]) * 0.35, V.A[1] + (GATE.pos[1] - V.A[1]) * 0.35], r: 3, fix: true, src: 'Loket Masuk (timur) + Patung Suro dan Boyo' },
-  selatan: { p: V[vSouth] ? V[vSouth] : SOUTH_TIP, r: 2.5, fix: true, src: 'Loket Masuk (selatan) + terowongan TIJ' },
-  pos12: { p: mid(P(osm.points.find(p => p.kind === 'sliding_gate' && P(p.p)[1] < 0).p), [24, -8]), r: 3.2, fix: true, src: 'parkir sepanjang Jl. Setail + gerbang geser' },
-  aviary: { p: bld('Aviary'), r: 5, src: 'Aviary' },
-  aves: { p: mid(pt('Burung Paruh Bengkok'), pt('Jalak Bali')), r: 3.6, src: 'Burung Paruh Bengkok, Jalak Bali' },
-  menara: { p: bld('Menara Pantau'), r: 2, src: 'Menara Pantau' },
-  perahu: { p: lakeN.c, r: Math.min(lakeN.rx, lakeN.rz), fix: true, src: 'Wisata Perahu (dermaga); danau diperkirakan' },
-  aoudad: { p: lakeE.c, r: Math.min(lakeE.rx, lakeE.rz), fix: true, src: 'Siamang + poligon air' },
-  panggung: { p: bld('Panggung Terbuka'), r: 3, src: 'Panggung Terbuka' },
-  unta: { p: pt('Area Tunggang Onta'), r: 3, src: 'Area Tunggang Onta' },
-  komodo: { p: pt('Komodo'), r: 3.4, src: 'Komodo' },
-  reptil: { p: bld('Reptil'), r: 3, src: 'Reptil' },
-  kucing: { p: pt('Harimau Benggala'), r: 4, src: 'Harimau Benggala (dekat Harimau Putih & Singa)' },
-  primata: { p: pt('Primata'), r: 4.2, src: 'Primata' },
-  gajah: { p: pt('Tunggang Gajah'), r: 3.6, src: 'Tunggang Gajah' },
-  sabana: { p: mid(pt('Jerapah'), pt('Zebra'), pt('Burung Onta')), r: 6, rect: [12, 9], src: 'Jerapah, Zebra, Burung Onta' },
-  kudanil: { p: pt('Kuda Nil'), r: 4, src: 'Kuda Nil' },
-  herbivora: { p: mid(pt('Rusa'), pt('Anoa')), r: 3, src: 'Rusa, Anoa' },
-  beruang: { p: pt('Beruang Madu'), r: 3, src: 'Beruang Madu' },
-  konservasi: { p: bld('Kantor Observasi'), r: 2.5, src: 'Kantor Observasi' },
-  nursery: { p: bld('Perawatan Bayi Satwa'), r: 2, src: 'Perawatan Bayi Satwa' },
-  karantina: { p: bld('Karantina Hewan'), r: 2, src: 'Karantina Hewan' },
-  masjid: { p: bld('Masjid'), r: 2.4, src: 'Masjid' },
-  aquanoctudio: { p: mid(bld('Gedung Akuarium'), pt('Pisces')), r: 4, src: 'Gedung Akuarium, Pisces' },
-  direksi: { p: bld('Kantor Direktur'), r: 2.5, src: 'Kantor Direktur' },
-  sekretariat: { p: bld('Kantor Sekretariat'), r: 2.4, src: 'Kantor Sekretariat' },
-  kidszoo: { p: [pt('Kids Zoo')[0] + 2.2, pt('Kids Zoo')[1] - 0.6], r: 2.8, src: 'Kids Zoo' },
-  jamur: { p: bld('Taman Bermain'), r: 2.5, src: 'Taman Bermain' },
-  plaza: { p: bld('Pujasera'), r: 3.2, fix: true, src: 'Pujasera (tengah)' },
-  // tidak ada di OSM → perkiraan, perlu survei lapangan
-  kolam: { p: [56, 18.5], r: 2.6, est: true }, rainbow: { p: [50.6, 34.4], r: 2.6, est: true }, giz: { p: [42, 8.7], r: 2.4, est: true }, gokart: { p: [-45, -5.5], r: 3.6, est: true },
+  gerbang: { p: [V.A[0] + (GATE.pos[0] - V.A[0]) * 0.35, V.A[1] + (GATE.pos[1] - V.A[1]) * 0.35], r: 3, fix: true, src: 'resmi: Pintu Masuk 3 · OSM: Loket Masuk, Patung Suro dan Boyo' },
+  selatan: { p: V[vSouth] ? V[vSouth] : SOUTH_TIP, r: 2.5, fix: true, src: 'resmi: Pintu Masuk JayaBaya · OSM: terowongan TIJ' },
+  pos12: { p: rp('Parkiran Kebun Binatang Surabaya'), r: 3.2, fix: true, src: 'resmi: Parkiran' },
+  aviary: { p: bld('Aviary'), r: 5, src: 'OSM: Aviary · resmi: Kandang Burung Pelikan' },
+  aves: { p: mid(rp('Kakatua Raja'), rp('Jalak Bali'), rp('Bayan')), r: 3.6, src: 'resmi: deret kakatua, Jalak Bali' },
+  menara: { p: bld('Menara Pantau'), r: 2, src: 'OSM: Menara Pantau · resmi: Menara KBS' },
+  perahu: { p: lakeN.c, r: Math.min(lakeN.rx, lakeN.rz), fix: true, src: 'resmi: pulau Rusa Bawean & Bekantan, Wisata Perahu' },
+  aoudad: { p: mid(K('Siamang'), K('Lutung')), r: 3, src: 'resmi: Kandang Siamang, Lutung (Kambing Gunung di baratnya)' },
+  panggung: { p: bld('Panggung Terbuka'), r: 3, src: 'OSM: Panggung Terbuka · resmi: Panggung Anak' },
+  unta: { p: K('Unta Punuk Satu'), r: 3, src: 'resmi: Kandang Unta Punuk Satu' },
+  komodo: { p: K('Komodo'), r: 3.4, src: 'resmi: Kandang Komodo' },
+  reptil: { p: mid(bld('Reptil'), K('Buaya Muara')), r: 3, src: 'OSM: Reptil · resmi: Kandang Buaya' },
+  kucing: { p: mid(K('Harimau Benggala'), K('Harimau Sumatra'), K('Singa')), r: 4, src: 'resmi: Kandang Harimau Benggala, Harimau Sumatra, Singa' },
+  primata: { p: mid(K('Beruk'), K('Owa Jawa'), K('Bavian Mantel'), K('Ungko'), K('Monyet Ekor Panjang')), r: 4.2, src: 'resmi: Beruk, Owa Jawa, Bavian, Ungko, Monyet' },
+  gajah: { p: mid(...rAll('Kandang Gajah', 'g')), r: 3.6, src: 'resmi: Kandang Gajah' },
+  sabana: { p: mid(K('Jerapah'), K('Zebra'), K('GNU')), r: 6, rect: [12, 9], src: 'resmi: Jerapah, Zebra, GNU' },
+  kudanil: { p: mid(K('Kuda Nil'), K('Kuda Nil Kerdil')), r: 4, src: 'resmi: Kuda Nil, Kuda Nil Kerdil' },
+  herbivora: { p: mid(K('Banteng Jawa'), K('Rusa Sambar'), K('Rusa Tutul')), r: 3, src: 'resmi: Banteng Jawa, Rusa Sambar, Rusa Tutul' },
+  beruang: { p: mid(K('Beruang Madu'), K('Binturong')), r: 3, src: 'resmi: Beruang Madu, Binturong' },
+  konservasi: { p: bld('Kantor Observasi'), r: 2.5, src: 'OSM: Kantor Observasi' },
+  nursery: { p: bld('Perawatan Bayi Satwa'), r: 2, src: 'OSM + resmi: Perawatan Bayi Satwa' },
+  karantina: { p: bld('Karantina Hewan'), r: 2, src: 'OSM: Karantina Hewan · resmi: Klinik dan Karantina' },
+  masjid: { p: bld('Masjid'), r: 2.4, src: 'OSM + resmi: Masjid' },
+  aquanoctudio: { p: mid(bld('Gedung Akuarium'), rp('Surabaya Aquarium')), r: 4, src: 'OSM: Gedung Akuarium · resmi: Surabaya Aquarium' },
+  direksi: { p: bld('Kantor Direktur'), r: 2.5, src: 'OSM: Kantor Direktur' },
+  sekretariat: { p: bld('Kantor Sekretariat'), r: 2.4, src: 'OSM + resmi: Kantor Sekretariat' },
+  kidszoo: { p: rp('Kids Zoo'), r: 2.8, src: 'resmi: Kids Zoo' },
+  jamur: { p: rp('Mushroom House And Playland'), r: 2.5, src: 'resmi: Mushroom House And Playland' },
+  rainbow: { p: mid(rp('Rainbow Park'), rp('Mandi Bola')), r: 2.6, src: 'resmi: Rainbow Park, Mandi Bola' },
+  kolam: { p: rp('Kolam Renang Anak'), r: 2.6, src: 'resmi: Kolam Renang Anak' },
+  plaza: { p: bld('Pujasera'), r: 3.2, fix: true, src: 'OSM: Pujasera · resmi: Animal Edutainment' },
+  gokart: { p: pt("Tunggang Gajah"), r: 3.2, src: "OSM: Tunggang Gajah (bekas area tunggang gajah, jadi Go-Kart Des 2025) · resmi: Holiday with Elephant" },
+  giz: { p: [42, 8.7], r: 2.4, est: true },
 };
-const placed = []; const report = [];
+const placed = [];
 function freeZone(p, r, self) {
   if (!inPoly(p, landFull) || landD(p) < r * 0.75 + 0.7) return false; if (pathD(p) < r + 0.45) return false;
   if (inLake(p, r * 0.8 + 0.9) || pondD(p) < r * 0.8 + 0.6) return false; if (segD(p, CH[0], CH[1]) < r + 1.2) return false;
   for (const q of placed) if (q.id !== self && !q.lake && dist(p, q.p) < r + q.r + 0.35) return false; return true;
 }
 function settle(p0, r, id, minR, test = freeZone, maxD = 9) {
-  for (let rr = r; rr >= minR - 1e-6; rr -= 0.3) { if (test(p0, rr, id)) return { p: p0, r: rr, d: 0 }; for (let d = 0.4; d <= maxD; d += 0.4) { let best = null; for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2, p = [p0[0] + Math.cos(a) * d, p0[1] + Math.sin(a) * d]; if (test(p, rr, id)) { best = p; break; } } if (best) return { p: best, r: rr, d }; } }
-  return null;
+  // kompromi: geser sedekat mungkin dari titik sumber, tetapi jangan mengecilkan zona berlebihan (1 unit kecil ≈ 2 unit geser)
+  let best = null; for (let rr = r; rr >= minR - 1e-6; rr -= 0.3) { const pen = (r - rr) * 2; if (best && pen >= best.s) break; for (let d = 0; d <= maxD && (!best || d + pen < best.s); d += 0.4) { let hit = null; if (!d) { if (test(p0, rr, id)) hit = p0; } else for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2, p = [p0[0] + Math.cos(a) * d, p0[1] + Math.sin(a) * d]; if (test(p, rr, id)) { hit = p; break; } } if (hit) { best = { p: hit, r: rr, d, s: d + pen }; break; } } }
+  return best;
 }
 const order = Object.keys(ZP).sort((a, b) => (ZP[b].fix ? 2 : ZP[b].est ? 0 : 1) - (ZP[a].fix ? 2 : ZP[a].est ? 0 : 1) || ZP[b].r - ZP[a].r);
 for (const id of order) { const z = ZP[id]; const re = z.rect ? Math.max(...z.rect) * 0.55 : z.r;
-  if (z.fix) { placed.push({ id, p: z.p, r: z.r, lake: id === 'perahu' || id === 'aoudad' }); z.out = { p: R1(z.p), r: r1(z.r) }; continue; }
-  const s = settle(z.p, re, id, Math.max(1.8, re * 0.62)); if (!s) { report.push(`! ${id}: tidak ada tempat kosong, dipakai titik OSM apa adanya`); placed.push({ id, p: z.p, r: re }); z.out = { p: R1(z.p), r: r1(z.r) }; continue; }
+  if (z.fix) { placed.push({ id, p: z.p, r: z.r, lake: id === 'perahu' }); z.out = { p: R1(z.p), r: r1(z.r) }; continue; }
+  const s = settle(z.p, re, id, Math.max(1.6, re * 0.5)); if (!s) { report.push(`! ${id}: tidak ada tempat kosong, dipakai titik OSM apa adanya`); placed.push({ id, p: z.p, r: re }); z.out = { p: R1(z.p), r: r1(z.r) }; continue; }
   placed.push({ id, p: s.p, r: s.r }); z.out = { p: R1(s.p), r: r1(z.rect ? z.r : s.r) }; if (z.rect && s.r < re) z.out.rect = z.rect.map(v => r1(v * s.r / re));
   if (s.d > 0 || s.r < re) report.push(`  ${id}: digeser ${(s.d * 5).toFixed(0)} m, r ${re.toFixed(1)}→${s.r.toFixed(1)}`);
 }
@@ -173,22 +206,27 @@ const OLDP = { 'wc-gerbang': [18, -9], 'wc-panggung': [5, -21], 'wc-plaza': [10,
 const OLDQ = { 'qr-gerbang': [21, -5], 'qr-selatan': [43, 31], 'qr-plaza': [6.5, 2], 'qr-dermaga': [-8.5, -10], 'qr-aqua': [12, 29] };
 const anchor = id => id === 'perahu' ? V.H : ZP[id].out.p;
 // posisi dari OSM bila ada padanannya; `anchor` memaksa zona acuan
-const toilets = osm.points.filter(p => p.kind === 'toilets').map(p => P(p.p)); const nearT = q => toilets.slice().sort((a, b) => dist(a, q) - dist(b, q))[0];
+const toilets = [...rAll('Toilet'), ...osm.points.filter(p => p.kind === 'toilets').map(p => P(p.p))]; const nearT = q => toilets.slice().sort((a, b) => dist(a, q) - dist(b, q))[0];
+const nearR = (name, q) => rAll(name).sort((a, b) => dist(a, q) - dist(b, q))[0];
 const PP = {
-  'wc-kids': { p: nearT([39, 28.7]), src: 'toilets' }, 'wc-panggung': { p: nearT([11.7, -3.6]), src: 'toilets' }, 'wc-plaza': { p: nearT([-5.6, -4]), src: 'toilets' }, 'wc-gerbang': { anchor: 'gerbang' },
-  info: { p: P(osm.points.find(p => p.kind === 'information').p), src: 'information' }, 'loket-utama': { p: P(osm.buildings.filter(b => b.name === 'Loket Masuk').map(b => centroid(b.g))[0]), src: 'Loket Masuk' }, 'loket-selatan': { p: P(osm.buildings.filter(b => b.name === 'Loket Masuk').map(b => centroid(b.g))[1]), src: 'Loket Masuk' },
-  'foto-surabaya': { p: STATUE, fix: true, src: 'Patung Suro dan Boyo' }, 'foto-selfie': { p: pt('Taman Selfie'), src: 'Taman Selfie' }, 'foto-jembatan': { p: V.I, fix: true },
-  pujasera: { p: pts('Pujasera').sort((a, b) => dist(a, ZP.plaza.out.p) - dist(b, ZP.plaza.out.p))[0], src: 'Pujasera' }, 'kios-dermaga': { anchor: 'perahu' }, 'kantin-sabana': { anchor: 'sabana' }, 'foto-gorila': { anchor: 'primata' }, 'mushola-barat': { anchor: 'gajah' }, 'wc-kucing': { anchor: 'kucing' },
+  'wc-kids': { p: nearT(ZP.kidszoo.out.p), src: 'Toilet (dekat aves/kids zoo)' }, 'wc-panggung': { p: nearT(ZP.komodo.out.p), src: 'Toilet (dekat komodo)' }, 'wc-gerbang': { p: nearT(ZP.pos12.out.p), src: 'Toilet (parkiran)' }, 'wc-aqua': { p: nearT(ZP.masjid.out.p), src: 'Toilet (dekat masjid/aquarium)' },
+  'wc-plaza': { p: nearT([-5.6, -4]), src: 'toilets (OSM)' },
+  info: { p: rp('Informasi Center'), src: 'Informasi Center' }, media: { p: rp('Media Center'), src: 'Media Center' }, suvenir: { p: rp('Souvenir'), src: 'Souvenir' },
+  pujasera: { p: nearR('Foodcourt', ZP.plaza.out.p), src: 'Foodcourt' }, 'kios-dermaga': { p: nearR('Foodcourt', V.H), src: 'Foodcourt (dermaga)' }, 'kantin-sabana': { p: nearR('Food Court', ZP.sabana.out.p), src: 'Food Court' }, 'kedai-kids': { p: rp('Street Food'), src: 'Street Food' }, 'kafe-jamur': { anchor: 'jamur' },
+  'loket-utama': { p: P(osm.buildings.filter(b => b.name === 'Loket Masuk').map(b => centroid(b.g))[0]), src: 'Loket Masuk (OSM)' }, 'loket-selatan': { p: P(osm.buildings.filter(b => b.name === 'Loket Masuk').map(b => centroid(b.g))[1]), src: 'Loket Masuk (OSM)' },
+  'foto-surabaya': { p: STATUE, fix: true, src: 'Patung Suro dan Boyo' }, 'foto-selfie': { p: rp('Taman Selfie'), src: 'Taman Selfie' }, 'foto-jembatan': { p: V.I, fix: true },
+  'foto-gorila': { anchor: 'primata' }, 'mushola-barat': { anchor: 'gajah' }, 'wc-kucing': { anchor: 'kucing' }, 'foto-sarang': { anchor: 'aviary' },
 };
 { const lm = PP['loket-utama'].p, ls = PP['loket-selatan'].p; if (lm[1] > ls[1]) { PP['loket-utama'].p = ls; PP['loket-selatan'].p = lm; } }
 const pOut = {}; const pPlaced = [];
 const freeP = (p, r) => { if (!inPoly(p, landFull) || landD(p) < 1.3) return false; if (pathD(p) < 1.5 || pathD(p) > 7) return false; if (inLake(p, 1.4) || pondD(p) < 1.2 || segD(p, CH[0], CH[1]) < 1.6) return false; for (const q of placed) if (!q.lake && q.id !== 'plaza' && dist(p, q.p) < q.r + 1) return false; for (const q of pPlaced) if (dist(p, q) < 2.3) return false; return true; };
+const freePsrc = p => inPoly(p, landFull) && landD(p) > 0.8 && pathD(p) >= 0.9 && !inLake(p, 0.8) && pondD(p) > 0.8 && placed.every(q => q.lake || q.id === 'plaza' || dist(p, q.p) > q.r * 0.7) && pPlaced.every(q => dist(p, q) > 1.8);
 const nearOldZone = q => Object.keys(OLDZ).sort((a, b) => dist(OLDZ[a], q) - dist(OLDZ[b], q))[0];
 for (const id of Object.keys(OLDP).sort((a, b) => (PP[b] && PP[b].p ? 1 : 0) - (PP[a] && PP[a].p ? 1 : 0))) {
   const o = PP[id] || {}; if (o.fix) { pOut[id] = R1(o.p); continue; }
-  let want = o.p; let how = o.src ? 'OSM: ' + o.src : '';
+  let want = o.p; let how = o.src ? 'sumber: ' + o.src : '';
   if (!want) { const zid = o.anchor || nearOldZone(OLDP[id]); const d = [OLDP[id][0] - OLDZ[zid][0], OLDP[id][1] - OLDZ[zid][1]]; const L = Math.hypot(d[0], d[1]) || 1; const reach = Math.min(L, (ZP[zid].out.r || 3) + 2.5); const a = anchor(zid); want = [a[0] + d[0] / L * reach, a[1] + d[1] / L * reach]; how = 'perkiraan, di samping ' + zid; }
-  const s = settle(want, 1, id, 1, freeP, 18); if (!s) { report.push(`! fasilitas ${id}: tidak ada tempat kosong`); pOut[id] = R1(want); continue; } pOut[id] = R1(s.p); pPlaced.push(s.p); report.push(`  fasilitas ${id}: ${how}${s.d ? `, digeser ${(s.d * 5).toFixed(0)} m` : ''}`);
+  const s = (o.p && settle(want, 1, id, 1, freePsrc, 2.4)) || settle(want, 1, id, 1, freeP, 18); if (!s) { report.push(`! fasilitas ${id}: tidak ada tempat kosong`); pOut[id] = R1(want); continue; } pOut[id] = R1(s.p); pPlaced.push(s.p); report.push(`  fasilitas ${id}: ${how}${s.d ? `, digeser ${(s.d * 5).toFixed(0)} m` : ''}`);
 }
 const qOut = {}; const QA = { 'qr-gerbang': 'A', 'qr-selatan': vSouth, 'qr-plaza': nearestV(ZP.plaza.out.p, ['PL', 'I']), 'qr-dermaga': 'H', 'qr-aqua': zoneNode('aquanoctudio') };
 const freeQ = p => inPoly(p, landFull) && landD(p) > 0.9 && pathD(p) > 1.2 && pathD(p) < 2.4 && !inLake(p, 1) && segD(p, CH[0], CH[1]) > 1.4 && placed.every(q => q.lake || q.fix || dist(p, q.p) > q.r + 0.8) && pPlaced.every(q => dist(p, q) > 1.8);
@@ -239,7 +277,7 @@ console.log(report.join('\n'));
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${(BOARD.x1 - BOARD.x0) * 9}" height="${(BOARD.z1 - BOARD.z0) * 9}" style="background:#efe9da;font:10px sans-serif">`;
   for (const r of ROADS) s += `<polyline points="${pl(r.pts)}" fill="none" stroke="#777" stroke-width="${r.w * 9}" stroke-linejoin="round"/><text x="${sx(r.pts[0][0])}" y="${sy(r.pts[0][1]) + 12}">${r.name}</text>`;
   s += `<polygon points="${pl(land)}" fill="#cfe6b8" stroke="#2a6" stroke-width="2"/>`;
-  for (const b of osm.buildings) s += `<polygon points="${pl(b.g.map(P))}" fill="#0001" stroke="#0002"/>`;
+  for (const b of osm.buildings) s += `<polygon points="${pl(b.g.map(P))}" fill="#0001" stroke="#0002"/>`; for (const g of CAGES) s += `<polygon points="${pl(g)}" fill="#0a02" stroke="#0a0"/>`; for (const o of RES.filter(o => o.t === 'l')) s += `<polyline points="${pl(o.q)}" fill="none" stroke="#06f" stroke-width="1"/>`;
   for (const l of LAKES) { s += `<ellipse cx="${sx(l.c[0])}" cy="${sy(l.c[1])}" rx="${l.rx * 9}" ry="${l.rz * 9}" fill="#8cd"/>`; for (const i of l.islands) s += `<circle cx="${sx(i.c[0])}" cy="${sy(i.c[1])}" r="${i.r * 9}" fill="#9c7"/>`; }
   for (const o of PONDS) s += `<polygon points="${pl(o.poly)}" fill="#8cd"/>`; s += `<polyline points="${pl(CH)}" stroke="#39c" stroke-width="12" fill="none"/>`;
   for (const e of EDGES) s += `<line x1="${sx(V[e.a][0])}" y1="${sy(V[e.a][1])}" x2="${sx(V[e.b][0])}" y2="${sy(V[e.b][1])}" stroke="${e.s ? '#e0a' : '#d9b56a'}" stroke-width="${1.4 * 9}" stroke-linecap="round"/>`;
@@ -256,10 +294,10 @@ if (!DRY) {
   for (const [id, z] of Object.entries(ZP)) { must(new RegExp(`(\\{ id: "${id}",[^\\n]*?pos: )\\[[^\\]]*\\], r: [\\d.]+, node: "\\w+"`), (m, a) => `${a}[${z.out.p[0]}, ${z.out.p[1]}], r: ${z.out.r}, node: "${zoneNode(id)}"`, 'zona ' + id); if (z.out.rect) must(new RegExp(`(\\{ id: "${id}",[\\s\\S]*?rect: )\\[[^\\]]*\\]`), (m, a) => `${a}[${z.out.rect[0]}, ${z.out.rect[1]}]`, 'rect ' + id); }
   for (const [id, p] of Object.entries({ ...pOut, ...qOut })) must(new RegExp(`(\\{ id: "${id}",[^\\n]*?pos: )\\[[^\\]]*\\]`), (m, a) => `${a}[${p[0]}, ${p[1]}]`, 'pos ' + id);
   fs.writeFileSync(path.join(ROOT, 'src/data.js'), src);
-  const arr = p => `'{${p[0]},${p[1]}}'`; const sql = `-- Posisi zona, fasilitas, dan titik QR disesuaikan dengan peta skala nyata (OpenStreetMap).\n-- Dibuat oleh tools/peta-osm.mjs. Koordinat: x timur(+), z selatan(+), 1 unit = 5 m, titik asal lon ${GEO.lon0} lat ${GEO.lat0}.\n` +
+  const arr = p => `'{${p[0]},${p[1]}}'`; const sql = `-- Posisi zona, fasilitas, dan titik QR disesuaikan dengan peta interaktif resmi KBS + OpenStreetMap.\n-- Dibuat oleh tools/peta-osm.mjs. Koordinat: x timur(+), z selatan(+), 1 unit = 5 m, titik asal lon ${GEO.lon0} lat ${GEO.lat0}.\n` +
     Object.entries(ZP).map(([id, z]) => `update public.zones set pos = ${arr(z.out.p)} where destination_id = 'kbs' and id = '${id}';`).join('\n') + '\n' +
     Object.entries(pOut).map(([id, p]) => `update public.pois set pos = ${arr(p)} where destination_id = 'kbs' and id = '${id}';`).join('\n') + '\n' +
     Object.entries(qOut).map(([id, p]) => `update public.qr_points set pos = ${arr(p)} where destination_id = 'kbs' and id = '${id}';`).join('\n') + '\n';
-  fs.writeFileSync(path.join(ROOT, 'supabase/migrations/20261208010000_peta_skala_nyata.sql'), sql);
+  fs.writeFileSync(path.join(ROOT, 'supabase/migrations/20261208020000_peta_resmi_kbs.sql'), sql);
   console.log('src/data.js dan migrasi SQL ditulis.');
 }
