@@ -168,8 +168,11 @@ check('konsol keramaian: tepat 3 tingkat', await (async () => { await page.click
   await m.mouse.move(gx, gy); await m.mouse.down(); await m.mouse.move(gx, gy + 150, { steps: 6 }); await m.waitForTimeout(350); await m.mouse.move(gx, gy + 320, { steps: 6 }); await m.mouse.up(); await m.waitForTimeout(500);
   const h1 = (await box('#side')).height; check('HP: panel ditarik turun → peta penuh', await m.evaluate(() => __jelajah.SHEET.state === 'peek') && h1 < 140, 'tinggi ' + Math.round(h1));
   check('HP: menu tetap terlihat saat panel turun', await m.locator('#side .mtabs').isVisible());
-  await m.click('#side .grab'); await m.waitForTimeout(450); await m.click('#side .grab'); await m.waitForTimeout(450);
-  check('HP: ketuk pegangan → panel penuh', await m.evaluate(() => __jelajah.SHEET.state === 'full') && (await box('#side')).height > bodyB.height * 0.9);
+  // tunggu keadaan panel benar-benar berganti (runner CI lambat), bukan jeda tetap
+  const sheetIs = st => m.waitForFunction(x => __jelajah.SHEET.state === x, st, { timeout: 5000 }).then(() => true, () => false);
+  await m.click('#side .grab'); await sheetIs('half'); await m.waitForTimeout(450); await m.click('#side .grab'); const full = await sheetIs('full');
+  const tall = await m.waitForFunction(h => document.querySelector('#side').getBoundingClientRect().height > h, bodyB.height * 0.9, { timeout: 5000 }).then(() => true, () => false);
+  check('HP: ketuk pegangan → panel penuh', full && tall);
   await m.evaluate(() => __jelajah.setSheet('peek')); await m.waitForTimeout(400);
   // GPS
   await m.click('#c-loc'); await m.waitForFunction(() => __jelajah.st.user && __jelajah.st.user.src === 'gps', null, { timeout: T });
