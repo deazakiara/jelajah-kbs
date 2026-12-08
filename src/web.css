@@ -623,6 +623,17 @@ p { margin: 0; }
 .st b .pill.crowd { padding: 1px 7px; font-size: 11px; vertical-align: 1px; margin-left: 4px; } .st b .pill.crowd .ico { width: 12px; height: 12px; }
 .zpin .pic { position: relative; }
 .cdot { position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--cr); box-shadow: 0 0 0 2px var(--surface); }
+.zpin .ctag { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; padding: 4px 11px 4px 8px; border-radius: 999px; background: var(--cr); color: #fff; margin-left: 1px; margin-right: -6px; }
+.zpin .ctag.c1 { color: #2a1f00; background: #f2b705; }
+.zpin .ctag .ico { width: 15px; height: 15px; }
+.zpin.busy .bub { font-size: 13.5px; padding: 4px 10px 4px 4px; }
+.zpin.busy .pic { width: 28px; height: 28px; } .zpin.busy .pic .ico { width: 17px; height: 17px; }
+.zpin.busy .bub { box-shadow: 0 0 0 3px var(--cr), var(--shadow-1); }
+.zpin.busy.compact .bub { padding: 4px 10px 4px 4px; }
+.zpin.busy.sel .ctag { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .85); }
+.zpin.c2 .bub { animation: crowdpulse 1.8s ease-out infinite; }
+@keyframes crowdpulse { 0% { box-shadow: 0 0 0 3px var(--cr), 0 0 0 3px color-mix(in srgb, var(--cr) 60%, transparent), var(--shadow-1); } 70%, 100% { box-shadow: 0 0 0 3px var(--cr), 0 0 0 16px transparent, var(--shadow-1); } }
+@media (prefers-reduced-motion: reduce) { .zpin.c2 .bub { animation: none; } }
 .crowdlist { display: flex; flex-wrap: wrap; gap: 6px; }
 .crowdlist button { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 11px 5px 9px; font-size: 13px; font-weight: 650; color: var(--ink); }
 .crowdlist i { width: 9px; height: 9px; border-radius: 50%; background: var(--cr); flex: none; }

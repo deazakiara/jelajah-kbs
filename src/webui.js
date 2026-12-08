@@ -82,8 +82,13 @@ function refreshPins() {
     b.classList.toggle('sel', sel);
     const closed = st.closedZones.has(zo.id); b.classList.toggle('closed', closed); const tag = b.querySelector('.tag');
     if (closed && !tag) b.querySelector('.bub').insertAdjacentHTML('beforeend', '<span class="tag">Tutup</span>'); else if (!closed && tag) tag.remove();
-    const c = !admin && !closed ? crowdOf(zo.id) : null, dot = b.querySelector('.cdot'), want = c ? 'cdot c' + c.lvl : '';
-    if (!want) { if (dot) dot.remove(); } else if (!dot) b.querySelector('.pic').insertAdjacentHTML('beforeend', `<span class="${want}" title="${CROWD[c.lvl].label}"></span>`); else if (dot.className !== want) dot.className = want;
+    // keramaian: Sepi cukup titik hijau; Sedang / Ramai diberi label berwarna + bingkai (Ramai berdenyut) supaya langsung terbaca
+    const c = !admin && !closed ? crowdOf(zo.id) : null, lvl = c ? c.lvl : -1, dot = b.querySelector('.cdot'), ct = b.querySelector('.ctag');
+    b.classList.toggle('c1', lvl === 1); b.classList.toggle('c2', lvl === 2); b.classList.toggle('busy', lvl > 0);
+    if (lvl !== 0) { if (dot) dot.remove(); } else if (!dot) b.querySelector('.pic').insertAdjacentHTML('beforeend', `<span class="cdot c0" title="${CROWD[0].label}"></span>`);
+    const want = lvl > 0 ? 'ctag c' + lvl : '';
+    if (!want) { if (ct) ct.remove(); } else if (!ct) b.querySelector('.bub').insertAdjacentHTML('beforeend', `<span class="${want}">${ICO('users')}<span>${CROWD[lvl].label}</span></span>`); else if (ct.className !== want) { ct.className = want; ct.lastElementChild.textContent = CROWD[lvl].label; }
+    b.setAttribute('aria-label', zo.name + (lvl > 0 ? ', keramaian: ' + CROWD[lvl].label : ''));
   }
   for (const p of POIS) { const el = pinEls['p:' + p.id]; const sel = st.sel === 'p:' + p.id; const show = admin ? z < 80 : pf ? pf.includes(p.type) : (f === 'semua' && z < 58 && p.type !== 'loket'); el.hidden = !(show || sel); const b = el.querySelector('.fpin'); b.classList.toggle('sel', sel); b.classList.toggle('closed', st.closedPois.has(p.id)); }
   for (let i = 0; i < 5; i++) pinEls['r:' + i].hidden = z > 150 || z < 30;

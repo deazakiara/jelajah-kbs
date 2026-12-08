@@ -102,7 +102,7 @@ await page.click('.viewer.big [data-vz="in"]'); await page.keyboard.press('Escap
 check('viewer satwa: tutup tampilan besar', (await page.locator('.viewer.big').count()) === 0 && (await page.locator('#side .viewer').count()) === 1);
 if (MOCK) {
   await page.evaluate(() => __mockEmit('item_status', 'UPDATE', { destination_id: 'kbs', key: 'z:gajah', closed: false, verified: null, crowd: 3, crowd_at: new Date().toISOString() }));
-  await wait(300); check('keramaian realtime tampil ke pengunjung (nilai lama 3 dibaca Ramai)', await page.evaluate(() => __jelajah.st.crowd.gajah?.lvl === 2) && (await page.locator('#pins .cdot.c2').count()) >= 1);
+  await wait(300); check('keramaian realtime tampil ke pengunjung (nilai lama 3 dibaca Ramai)', await page.evaluate(() => __jelajah.st.crowd.gajah?.lvl === 2) && (await page.locator('#pins .zpin.busy .ctag.c2').count()) >= 1);
   // konten zona diubah di server → nama di peta & panel ikut berubah tanpa refresh
   await page.evaluate(() => { const z = __mockdb.tables.zones.find(r => r.id === 'komodo'); z.name = 'Komodo Realtime'; z.short_name = 'Komodo RT'; __mockEmit('zones', 'UPDATE', z); });
   await wait(1200); check('konten zona realtime: label pin diperbarui', /Komodo RT/.test(await page.textContent('#pins')));
