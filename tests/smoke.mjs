@@ -105,7 +105,7 @@ if (MOCK) {
   await wait(300); check('keramaian realtime tampil ke pengunjung (nilai lama 3 dibaca Ramai)', await page.evaluate(() => __jelajah.st.crowd.gajah?.lvl === 2) && (await page.locator('#pins .zpin.busy .ctag.c2').count()) >= 1);
   // konten zona diubah di server → nama di peta & panel ikut berubah tanpa refresh
   await page.evaluate(() => { const z = __mockdb.tables.zones.find(r => r.id === 'komodo'); z.name = 'Komodo Realtime'; z.short_name = 'Komodo RT'; __mockEmit('zones', 'UPDATE', z); });
-  await wait(1200); check('konten zona realtime: label pin diperbarui', /Komodo RT/.test(await page.textContent('#pins')));
+  check('konten zona realtime: label pin diperbarui', await page.waitForFunction(() => /Komodo RT/.test(document.querySelector('#pins').textContent), null, { timeout: 15000 }).then(() => true, () => false));
   // koneksi putus lalu tersambung lagi → data disinkronkan ulang
   await page.evaluate(() => { __mockdb.tables.item_status.push({ destination_id: 'kbs', key: 'z:primata', closed: true, verified: null }); __mockStatus('CHANNEL_ERROR'); __mockStatus('SUBSCRIBED'); });
   await wait(900); check('sinkron ulang setelah koneksi putus', await page.evaluate(() => __jelajah.st.closedZones.has('primata')));
