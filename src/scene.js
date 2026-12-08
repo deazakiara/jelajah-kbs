@@ -908,6 +908,19 @@ function createScene(container, cb = {}) {
   selFill.visible = false; selFill.renderOrder = 6; scene.add(selFill);
   const user = new THREE.Group(); { const disc0 = new THREE.Mesh(new THREE.CircleGeometry(0.75, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1f7aec, toneMapped: false })); const rim = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.98, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })); const pulse = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1f7aec, transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false })); disc0.position.y = rim.position.y = 0.02; pulse.position.y = 0.03; user.add(disc0, rim, pulse); user.userData.pulse = pulse; user.renderOrder = 7; user.visible = false; scene.add(user); }
   const closedSigns = {};
+  // sorotan keramaian: area zona Sedang / Ramai diwarnai di atas peta supaya pengunjung bisa menghindarinya
+  const crowdMarks = {}, CROWD_COL = { 1: 0xf2b705, 2: 0xe5391f };
+  function setZoneCrowd(id, lvl) {
+    const cur = crowdMarks[id]; if ((cur ? cur.lvl : 0) === (lvl > 0 ? lvl : 0)) return;
+    if (cur) { scene.remove(cur.g); cur.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); delete crowdMarks[id]; }
+    const z = ZONE[id]; if (!z || !(lvl > 0)) return;
+    const r = (z.rect ? Math.max(...z.rect) * 0.62 : z.r) + (lvl === 2 ? 2.6 : 1.8), col = CROWD_COL[lvl], g = new THREE.Group();
+    const mat = o => new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: o, depthWrite: false, depthTest: false, toneMapped: false });
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), mat(lvl === 2 ? 0.34 : 0.26)); fill.scale.set(r, 1, r); fill.renderOrder = 4;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 56).rotateX(-Math.PI / 2), mat(0.95)); ring.scale.set(r, 1, r); ring.renderOrder = 5;
+    const wave = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 56).rotateX(-Math.PI / 2), mat(0)); wave.renderOrder = 5; wave.visible = lvl === 2;
+    g.add(fill, ring, wave); g.position.set(z.pos[0], GROUND + 0.14, z.pos[1]); scene.add(g); crowdMarks[id] = { lvl, g, fill, wave, r };
+  }
   function barrier(x, z, ry) { const k = new Kit(); for (let i = 0; i < 4; i++) k.box(i % 2 ? 0xffffff : 0xe23b3b, -0.75 + i * 0.5, 0.75, 0, 0.5, 0.22, 0.08); k.box(0x333, -0.8, 0.4, 0, 0.08, 0.8, 0.08); k.box(0x333, 0.8, 0.4, 0, 0.08, 0.8, 0.08); const m = k.mesh(); m.position.set(x, GROUND, z); m.rotation.y = ry; m.scale.setScalar(1.25); return m; }
   const closedEdges = new Set();
   function closedEdge(a, b) { return EDGES.some(e => e.f.id && closedEdges.has(e.f.id) && ((e.a === a && e.b === b) || (e.a === b && e.b === a))); }
@@ -1071,6 +1084,7 @@ function createScene(container, cb = {}) {
     updateAnimals(dt, t); updatePeople(dt, t); updateVehicles(dt); for (const f of dyn) f(t, dt);
     for (const c of clouds) { c.m.position.x += c.sp * dt; if (c.m.position.x > 110) c.m.position.x = -110; }
     if (nightT > 0.01) { const fp = fireflies.geometry.attributes.position; for (let i = 0; i < fp.count; i++) { fp.setY(i, ffBase[i * 3 + 1] + Math.sin(t * 1.3 + i) * 0.3); fp.setX(i, ffBase[i * 3] + Math.sin(t * 0.7 + i * 2) * 0.4); } fp.needsUpdate = true; fireflies.material.size = 0.9 + Math.sin(t * 5) * 0.15; }
+    for (const k in crowdMarks) { const m = crowdMarks[k]; if (m.lvl !== 2) continue; const ph = (t * 0.55) % 1, ws = m.r * (1 + ph * 0.45); m.wave.scale.set(ws, 1, ws); m.wave.material.opacity = 0.8 * (1 - ph); m.fill.material.opacity = 0.3 + Math.sin(t * 3.4) * 0.08; }
     if (selRing.visible) { const s = selRing.userData.r * (1 + Math.sin(t * 3) * 0.04); selRing.scale.set(s, 1, s); selRing.material.opacity = 0.7 + Math.sin(t * 3) * 0.25; }
     if (user.visible) { const k = (t * 0.8) % 1; user.userData.pulse.scale.setScalar(1 + k * 2.4); user.userData.pulse.material.opacity = 0.65 * (1 - k); }
     if (routeObj) { const ud = routeObj.userData; if (ud.arrows) { const ak = Math.min(2.6, Math.max(1, camera.position.distanceTo(controls.target) / 42)); if (Math.abs(ak - ud.ak) > 0.06) layoutArrows(ak); } const k = (t * 9 / ud.len) % 1; const p = ud.curve.getPointAt(k); ud.walker.position.copy(p); ud.walker.position.y += 0.15; ud.dest.rotation.y = t; }
@@ -1088,6 +1102,7 @@ function createScene(container, cb = {}) {
     select(id) { const z = ZONE[id]; if (!z) { selRing.visible = selFill.visible = false; return; } const r = (z.rect ? Math.max(...z.rect) * 0.62 : z.r) + 0.9; selRing.userData.r = r; selRing.position.set(z.pos[0], GROUND + 0.12, z.pos[1]); selFill.position.set(z.pos[0], GROUND + 0.1, z.pos[1]); selFill.scale.set(r, 1, r); selRing.visible = selFill.visible = true; },
     selectPoint(p) { if (!p) { selRing.visible = selFill.visible = false; return; } selRing.userData.r = 1.6; selRing.position.set(p[0], GROUND + 0.12, p[1]); selFill.position.set(p[0], GROUND + 0.1, p[1]); selFill.scale.set(1.6, 1, 1.6); selRing.visible = selFill.visible = true; },
     setUser(p) { if (!p) { user.visible = false; return; } user.position.set(p[0], GROUND + 0.08, p[1]); user.visible = true; },
+    setZoneCrowd,
     setZoneClosed(id, closed) { if (closedSigns[id]) { scene.remove(closedSigns[id]); delete closedSigns[id]; } if (closed) { const z = ZONE[id]; const n = NODES[z.node]; const ang = Math.atan2(z.pos[1] - n[1], z.pos[0] - n[0]); const p = [n[0] + Math.cos(ang) * 1.6, n[1] + Math.sin(ang) * 1.6]; const b = barrier(p[0], p[1], -ang + Math.PI / 2); scene.add(b); closedSigns[id] = b; } renderer.shadowMap.needsUpdate = true; },
     setEdgeClosed(edgeId, closed) { const key = 'edge:' + edgeId; if (closedSigns[key]) { closedSigns[key].forEach(b => scene.remove(b)); delete closedSigns[key]; } if (closed) { closedEdges.add(edgeId); const list = []; for (const e of EDGES) if (e.f.id === edgeId) { const a = NODES[e.a], b = NODES[e.b]; const ang = Math.atan2(b[1] - a[1], b[0] - a[0]); const p = [a[0] + (b[0] - a[0]) * 0.3, a[1] + (b[1] - a[1]) * 0.3]; const m = barrier(p[0], p[1], -ang + Math.PI / 2); scene.add(m); list.push(m); } closedSigns[key] = list; } else closedEdges.delete(edgeId); },
     distance() { return camera.position.distanceTo(controls.target); },

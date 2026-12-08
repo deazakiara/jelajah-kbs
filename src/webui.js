@@ -84,6 +84,7 @@ function refreshPins() {
     if (closed && !tag) b.querySelector('.bub').insertAdjacentHTML('beforeend', '<span class="tag">Tutup</span>'); else if (!closed && tag) tag.remove();
     // keramaian: Sepi cukup titik hijau; Sedang / Ramai diberi label berwarna + bingkai (Ramai berdenyut) supaya langsung terbaca
     const c = !admin && !closed ? crowdOf(zo.id) : null, lvl = c ? c.lvl : -1, dot = b.querySelector('.cdot'), ct = b.querySelector('.ctag');
+    S.setZoneCrowd(zo.id, lvl);
     b.classList.toggle('c1', lvl === 1); b.classList.toggle('c2', lvl === 2); b.classList.toggle('busy', lvl > 0);
     if (lvl !== 0) { if (dot) dot.remove(); } else if (!dot) b.querySelector('.pic').insertAdjacentHTML('beforeend', `<span class="cdot c0" title="${CROWD[0].label}"></span>`);
     const want = lvl > 0 ? 'ctag c' + lvl : '';
