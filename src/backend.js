@@ -102,7 +102,7 @@ BE.applyStatus = r => {
   if (k === 'z' && ZMAP[id] && r.crowd !== undefined) { // tingkat keramaian (kolom baru; aman bila migrasi belum dijalankan)
     const cur = st.crowd[id];
     if (r.crowd === null) { if (cur) { delete st.crowd[id]; changed = true; } }
-    else { const at = r.crowd_at ? Date.parse(r.crowd_at) : Date.now(); if (!cur || cur.lvl !== r.crowd || cur.at !== at) { st.crowd[id] = { lvl: r.crowd, at }; changed = true; } }
+    else { const lvl = crowdLvl(r.crowd), at = r.crowd_at ? Date.parse(r.crowd_at) : Date.now(); if (!cur || cur.lvl !== lvl || cur.at !== at) { st.crowd[id] = { lvl, at }; changed = true; } }
   }
   if (r.verified !== null && r.verified !== undefined && k !== 'e') { const key = k + ':' + id; if (st.verified.has(key) !== r.verified) { r.verified ? st.verified.add(key) : st.verified.delete(key); changed = true; } }
   if (changed) { dcache = null; for (const n in nodeCache) delete nodeCache[n]; }
@@ -170,19 +170,68 @@ BE.kobiPrefs = async text => {
 };
 
 // ---------- realtime ----------
+// Semua perubahan di server tampil tanpa refresh:
+//  - status operasional, keramaian, pengumuman, jadwal  → langsung diterapkan per baris
+//  - konten (zona, fasilitas, satwa, titik QR, tiket)   → dimuat ulang (dijeda 500 ms supaya banyak perubahan jadi satu)
+//  - riwayat perubahan & statistik dasbor (pengelola)   → ikut diperbarui
+// Bila koneksi sempat putus / tab lama tidur, data disinkronkan ulang supaya tidak ada perubahan yang terlewat.
+BE.live = false;
+const beDebounce = (fn, ms) => { let t = 0; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; };
 BE.subscribe = () => {
   const f = { schema: 'public', filter: 'destination_id=eq.' + BE.dest };
-  let schT = 0;
-  BE.ch = BE.sb.channel('jelajah-' + BE.dest)
+  const contentSoon = beDebounce(() => BE.resync({ quiet: true }), 500);
+  const schSoon = beDebounce(async () => { await BE.loadSchedule(); if (currentView === 'app' && ['jadwal', 'home', 'zone'].includes(sideCur.v)) show(sideCur.v, sideCur.p, false); }, 400);
+  const statsSoon = beDebounce(async () => { if (!session || session.role !== 'pengelola') return; await BE.loadStats(); if (currentView === 'admin' && adminPage === 'ringkasan') BE.rerenderAdmin(); }, 1500);
+  let ch = BE.sb.channel('jelajah-' + BE.dest)
     .on('postgres_changes', { event: '*', table: 'item_status', ...f }, p => { if (p.new && p.new.key && BE.applyStatus(p.new)) BE.refreshView(); })
-    .on('postgres_changes', { event: 'INSERT', table: 'announcements', ...f }, p => { const a = BE.addAnnc(p.new); if (a && currentView === 'app') { showBanner(a.text, a.t); a.seenByVisitor = true; } if (currentView === 'admin' && adminPage === 'pengumuman') enterAdmin('pengumuman'); })
-    .on('postgres_changes', { event: '*', table: 'schedules', ...f }, () => { clearTimeout(schT); schT = setTimeout(async () => { await BE.loadSchedule(); if (currentView === 'app' && sideCur.v === 'jadwal') show('jadwal', {}, false); }, 400); })
-    .subscribe();
+    .on('postgres_changes', { event: 'INSERT', table: 'announcements', ...f }, p => { const a = BE.addAnnc(p.new); if (a && currentView === 'app') { showBanner(a.text, a.t); a.seenByVisitor = true; if (sideCur.v === 'home') show('home', {}, false); } if (currentView === 'admin' && adminPage === 'pengumuman') BE.rerenderAdmin(); })
+    .on('postgres_changes', { event: '*', table: 'schedules', ...f }, schSoon)
+    .on('postgres_changes', { event: 'INSERT', table: 'change_log', ...f }, p => { if (!p.new || st.log.some(l => l.id === p.new.id)) return; st.log.push(mapLog(p.new)); if (currentView === 'admin' && ['ringkasan', 'pengumuman'].includes(adminPage)) BE.rerenderAdmin(); })
+    .on('postgres_changes', { event: 'INSERT', table: 'qr_scans', ...f }, statsSoon)
+    .on('postgres_changes', { event: 'INSERT', table: 'surveys', ...f }, statsSoon);
+  for (const table of ['zones', 'pois', 'animals', 'qr_points']) ch = ch.on('postgres_changes', { event: '*', table, ...f }, contentSoon);
+  ch = ch.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'destinations', filter: 'id=eq.' + BE.dest }, contentSoon);
+  let wasDown = false;
+  BE.ch = ch.subscribe(status => {
+    if (status === 'SUBSCRIBED') { BE.live = true; if (wasDown) { wasDown = false; BE.resync(); } }
+    else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { BE.live = false; wasDown = true; }
+    document.body.dataset.live = BE.live ? '1' : '0';
+  });
+  // tab yang lama disembunyikan / HP yang sempat offline: ambil ulang keadaan terbaru
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 20e3) BE.resync({ quiet: true }); });
+  window.addEventListener('online', () => BE.resync());
 };
-BE.refreshView = () => {
+let beSyncing = null;
+BE.resync = ({ quiet = false } = {}) => {
+  if (beSyncing) return beSyncing;
+  beSyncing = (async () => {
+    const lastAnnc = st.annc[0] && st.annc[0].id;
+    try { await BE.loadContent(); await BE.loadManagerData(); if (session && session.role === 'pengelola' && currentView === 'admin') await BE.loadStats(); }
+    catch (e) { beWarn('sinkron ulang', e); return; }
+    finally { beSyncing = null; }
+    ZONES.forEach(z => S.setZoneClosed(z.id, st.closedZones.has(z.id)));
+    dcache = null; for (const n in nodeCache) delete nodeCache[n];
+    relabelPins(); BE.refreshView(true);
+    const top = st.annc[0];
+    if (top && top.id !== lastAnnc && currentView === 'app') { showBanner(top.text, top.t); top.seenByVisitor = true; }
+    if (!quiet) toast('Tersambung kembali. Data diperbarui.');
+  })();
+  return beSyncing;
+};
+BE.rerenderAdmin = () => { if (adminPage === 'peta') return syncAdminPeta(); const y = $('#acontent').scrollTop; enterAdmin(adminPage); $('#acontent').scrollTop = y; };
+// all = true: konten berubah (nama, deskripsi, jadwal, tiket), jadi halaman apa pun yang sedang tampil digambar ulang
+BE.refreshView = (all = false) => {
   refreshPins();
-  if (currentView === 'app') { if (!rerouteActive() && ['home', 'zone', 'poi', 'list', 'planres'].includes(sideCur.v)) show(sideCur.v, sideCur.p, false); }
-  else if (currentView === 'admin' && ['ringkasan', 'keramaian'].includes(adminPage)) { const y = $('#acontent').scrollTop; enterAdmin(adminPage); $('#acontent').scrollTop = y; }
+  if (currentView === 'app') {
+    if (rerouteActive()) return;
+    const views = all ? ['home', 'zone', 'poi', 'list', 'planres', 'jadwal', 'tiket', 'akun'] : ['home', 'zone', 'poi', 'list', 'planres'];
+    if (views.includes(sideCur.v)) { const y = sideEl.scrollTop; show(sideCur.v, sideCur.p, false); sideEl.scrollTop = y; }
+  } else if (currentView === 'admin') {
+    const editing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#acontent input, #acontent textarea, #acontent select');
+    const pages = all ? ['ringkasan', 'keramaian', 'peta', 'lokasi', 'pengumuman'] : ['ringkasan', 'keramaian', 'peta', 'lokasi'];
+    if (pages.includes(adminPage) && !editing) BE.rerenderAdmin();
+  }
 };
 
 // ---------- start ----------

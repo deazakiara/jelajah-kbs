@@ -48,10 +48,12 @@ const st = {
 ZONES.forEach(z => { if (z.status === 'tutup') st.closedZones.add(z.id); });
 
 // ---------- tingkat keramaian (diisi pengelola lewat konsol, dibaca pengunjung) ----------
-const CROWD = [{ k: 0, label: 'Sepi', hint: 'lengang, tanpa antre' }, { k: 1, label: 'Sedang', hint: 'cukup ramai, masih nyaman' }, { k: 2, label: 'Ramai', hint: 'mulai antre' }, { k: 3, label: 'Padat', hint: 'antre panjang, sebaiknya ke tempat lain dulu' }];
+// Tiga tingkat saja supaya tidak ambigu bagi petugas: Sepi / Sedang / Ramai.
+const CROWD = [{ k: 0, label: 'Sepi', hint: 'lengang, tanpa antre' }, { k: 1, label: 'Sedang', hint: 'ada pengunjung, masih nyaman' }, { k: 2, label: 'Ramai', hint: 'penuh atau antre, sebaiknya ke tempat lain dulu' }];
+const crowdLvl = n => Math.max(0, Math.min(CROWD.length - 1, Math.round(+n) || 0)); // laporan lama bernilai 3 (Padat) dibaca sebagai Ramai
 const CROWD_TTL = 3 * 3600e3; // laporan lebih dari 3 jam dianggap kedaluwarsa dan tidak ditampilkan
 const wibMinOf = ms => { const d = new Date(ms + 7 * 3600e3); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
-function crowdOf(id) { const c = st.crowd[id]; return c && Date.now() - c.at < CROWD_TTL && CROWD[c.lvl] ? c : null; }
+function crowdOf(id) { const c = st.crowd[id]; if (!c || !(Date.now() - c.at < CROWD_TTL)) return null; if (!CROWD[c.lvl]) c.lvl = crowdLvl(c.lvl); return c; }
 function crowdPill(id, withTime = true) { const c = crowdOf(id); if (!c) return ''; return `<span class="pill crowd c${c.lvl}" title="Keramaian dilaporkan petugas pukul ${hhmm(wibMinOf(c.at))}">${ICO('users')}${CROWD[c.lvl].label}${withTime ? `<small>· ${hhmm(wibMinOf(c.at))}</small>` : ''}</span>`; }
 
 // ---------- time (WIB) ----------

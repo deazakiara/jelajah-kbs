@@ -15,9 +15,9 @@ Prototype project team 5
 | Febby Rudhieta Dharmawan | 076012410002 | _backend Supabase & CI/CD_ |
 | Chelsea Deanna Husin | 0706012410030 | _UI/UX & Figma_ |
 
-## Progress fitur (per 16 November 2026)
+## Progress fitur (per 8 Desember 2026)
 
-20 dari 25 item selesai, 3 sebagian, 2 belum.
+23 dari 28 item selesai, 3 sebagian, 2 belum.
 
 ### Pengunjung
 
@@ -30,7 +30,10 @@ Prototype project team 5
 | Pemandu AI Kobi | Selesai | Jawaban lokal + AI (Gemini/Claude) lewat edge function, kuota 30/akun/hari |
 | Itinerary otomatis | Selesai | Rombongan, durasi, usia wahana, satwa favorit; OPTW + Iterated Local Search (`docs/ITINERARY.md`) |
 | Itinerary berjalan | Selesai | Tombol "Selesai di A, lanjut ke B" per zona; lokasi pengunjung ikut pindah, bisa lewati zona, progres tersimpan |
-| Info keramaian | Selesai | Sepi/Sedang/Ramai/Padat di peta, halaman zona, itinerary, dan jawaban Kobi |
+| Info keramaian | Selesai | Tiga tingkat (Sepi/Sedang/Ramai) di peta, halaman zona, itinerary, dan jawaban Kobi |
+| Update realtime tanpa refresh | Selesai | Supabase Realtime: status, keramaian, pengumuman, jadwal, konten zona/fasilitas/satwa; sinkron ulang otomatis setelah koneksi putus |
+| GPS realtime | Selesai | Geolocation browser + batas kawasan dari OpenStreetMap (Nominatim); posisi di peta diorama bersifat perkiraan |
+| Tampilan HP: peta penuh + panel geser | Selesai | Panel bawah bisa ditarik naik-turun (peta penuh / setengah / panel penuh) |
 | Jadwal feeding & pertunjukan | Selesai | Pengingat selama tab terbuka |
 | Akun pengunjung | Selesai | Favorit, paspor stamp, rencana tersimpan, survei kepuasan |
 | Daftar, login email, lupa password | Selesai | Supabase Auth |

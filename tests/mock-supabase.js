@@ -87,8 +87,9 @@
       return { data: null, error: { message: 'unknown rpc' } };
     },
     functions: { invoke: async (name, { body }) => { db.calls.push({ fn: name, body }); if (body.mode === 'prefs') return { data: { prefs: { grup: ['anak', 'lansia'], durasi_menit: 180, kategori: ['kucing'] } }, error: null }; return { data: { text: 'Halo dari Kobi server! Toilet terdekat: Toilet Gerbang Utama.\nAKSI: lihat=wc-gerbang; rute=wc-gerbang', provider: 'gemini' }, error: null }; } },
-    channel: () => { const ch = { handlers: [], on(ev, filter, cb) { this.handlers.push({ filter, cb }); return this; }, subscribe() { db.channels.push(this); return this; } }; return ch; },
+    channel: () => { const ch = { handlers: [], on(ev, filter, cb) { this.handlers.push({ filter, cb }); return this; }, subscribe(cb) { db.channels.push(this); this.statusCb = cb; if (cb) setTimeout(() => cb('SUBSCRIBED'), 0); return this; } }; return ch; },
   };
   window.supabase = { createClient: () => client };
+  window.__mockStatus = s => db.channels.forEach(ch => ch.statusCb && ch.statusCb(s));
   window.__mockEmit = (table, event, row) => db.channels.forEach(ch => ch.handlers.filter(h => h.filter.table === table && (h.filter.event === '*' || h.filter.event === event)).forEach(h => h.cb({ eventType: event, new: row })));
 })();
