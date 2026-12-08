@@ -82,7 +82,10 @@ class Kit {
 const W = DATA.world;
 function inPoly(p, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if (((zi > p[1]) != (zj > p[1])) && (p[0] < (xj - xi) * (p[1] - zi) / (zj - zi) + xi)) c = !c; } return c; }
 function segDist(p, a, b) { const vx = b[0] - a[0], vz = b[1] - a[1]; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / (vx * vx + vz * vz || 1))); return Math.hypot(p[0] - (a[0] + t * vx), p[1] - (a[1] + t * vz)); }
-function inLake(p, pad = 0) { return W.lakes.some(l => ((p[0] - l.c[0]) / (l.rx + pad)) ** 2 + ((p[1] - l.c[1]) / (l.rz + pad)) ** 2 < 1); }
+function inLake(p, pad = 0) { return W.lakes.some(l => ((p[0] - l.c[0]) / (l.rx + pad)) ** 2 + ((p[1] - l.c[1]) / (l.rz + pad)) ** 2 < 1) || (W.ponds || []).some(o => inPoly(p, o.poly) || (pad > 0 && o.poly.some((a, i) => segDist(p, a, o.poly[(i + 1) % o.poly.length]) < pad))); }
+// Peta berskala nyata (lihat tools/peta-osm.mjs): ukuran papan & jangkauan kamera mengikuti data, bukan angka tetap.
+const BB = W.bbox, BOARD = W.board, BCX = (BOARD.x0 + BOARD.x1) / 2, BCZ = (BOARD.z0 + BOARD.z1) / 2, LCX = (BB.x0 + BB.x1) / 2, LCZ = (BB.z0 + BB.z1) / 2;
+const SPAN = Math.max(BB.x1 - BB.x0, (BB.z1 - BB.z0) * 1.15);
 function lakeOutline(l, scale = 1, seg = 44) {
   const pts = [];
   for (let i = 0; i < seg; i++) {
@@ -477,12 +480,12 @@ function createScene(container, cb = {}) {
   renderer.domElement.setAttribute('aria-label', 'Peta 3D Kebun Binatang Surabaya');
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 1, 700);
-  camera.position.set(8, 118, 128);
+  const camera = new THREE.PerspectiveCamera(30, 1, 1, 900);
+  camera.position.set(LCX + 8, SPAN * 1.0, LCZ + SPAN * 1.08);
   const controls = new MapControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.085; controls.screenSpacePanning = false;
-  controls.minDistance = 16; controls.maxDistance = 230; controls.maxPolarAngle = 1.2; controls.minPolarAngle = 0.15;
-  controls.target.set(0, 0, 2); controls.zoomSpeed = 1.1; controls.rotateSpeed = 0.55;
+  controls.minDistance = 16; controls.maxDistance = 300; controls.maxPolarAngle = 1.2; controls.minPolarAngle = 0.15;
+  controls.target.set(LCX, 0, LCZ + 2); controls.zoomSpeed = 1.1; controls.rotateSpeed = 0.55;
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
 
   // sky
@@ -490,14 +493,14 @@ function createScene(container, cb = {}) {
   const skyTex = new THREE.CanvasTexture(skyCanvas); skyTex.colorSpace = THREE.SRGBColorSpace; scene.background = skyTex;
   const DAY = { top: new THREE.Color('#7ec8ec'), hor: new THREE.Color('#f6e6c4'), fog: new THREE.Color('#e8e7cf'), hemiS: new THREE.Color('#d8f0ff'), hemiG: new THREE.Color('#7d9b52'), hemiI: 1.15, sun: new THREE.Color('#ffe7c0'), sunI: 2.5, exp: 1.05 };
   const NIGHT = { top: new THREE.Color('#070d24'), hor: new THREE.Color('#2a3570'), fog: new THREE.Color('#1a2148'), hemiS: new THREE.Color('#7d93e6'), hemiG: new THREE.Color('#1f2f3a'), hemiI: 0.62, sun: new THREE.Color('#b3c4ff'), sunI: 0.75, exp: 1.3 };
-  scene.fog = new THREE.Fog(DAY.fog.clone(), 230, 520);
+  scene.fog = new THREE.Fog(DAY.fog.clone(), 300, 680);
   function paintSky(top, hor) { const g = skyCanvas.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#' + top.getHexString()); gr.addColorStop(1, '#' + hor.getHexString()); g.fillStyle = gr; g.fillRect(0, 0, 4, 256); skyTex.needsUpdate = true; }
   paintSky(DAY.top, DAY.hor);
 
   const hemi = new THREE.HemisphereLight(DAY.hemiS, DAY.hemiG, DAY.hemiI); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(DAY.sun, DAY.sunI); sun.position.set(-48, 95, 55); sun.target.position.set(0, 0, 0);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -78, right: 78, top: 70, bottom: -70, near: 10, far: 260 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  const sun = new THREE.DirectionalLight(DAY.sun, DAY.sunI); sun.position.set(BCX - 58, 115, BCZ + 66); sun.target.position.set(BCX, 0, BCZ);
+  sun.castShadow = true; sun.shadow.mapSize.set(3072, 3072);
+  Object.assign(sun.shadow.camera, { left: -98, right: 98, top: 92, bottom: -92, near: 10, far: 330 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
   const WORLD = new Kit(), WIN = new Kit(), NEON = new Kit();
@@ -508,7 +511,7 @@ function createScene(container, cb = {}) {
   // ---------------- BOARD ----------------
   function roundedRect(w, h, r) { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; }
   {
-    const bw = 124, bh = 104, cx = 1, cz = 0;
+    const bw = BOARD.x1 - BOARD.x0, bh = BOARD.z1 - BOARD.z0, cx = BCX, cz = BCZ;
     let g = new THREE.ExtrudeGeometry(roundedRect(bw, bh, 7), { depth: 1.4, bevelEnabled: false, curveSegments: 6 }); g.rotateX(-Math.PI / 2); g.translate(cx, -1.4, cz);
     WORLD.raw(bakeByNormal(g, 0xd9d1bf, 0xb98a5a));
     g = new THREE.ExtrudeGeometry(roundedRect(bw - 0.8, bh - 0.8, 6.6), { depth: 3.4, bevelEnabled: false, curveSegments: 6 }); g.rotateX(-Math.PI / 2); g.translate(cx, -4.8, cz);
@@ -521,6 +524,7 @@ function createScene(container, cb = {}) {
   {
     const shape = new THREE.Shape(W.land.map(([x, z]) => new THREE.Vector2(x, -z)));
     for (const l of W.lakes) shape.holes.push(new THREE.Path(lakeOutline(l)));
+    for (const o of W.ponds || []) shape.holes.push(new THREE.Path(o.poly.map(([x, z]) => new THREE.Vector2(x, -z))));
     const g = new THREE.ExtrudeGeometry(shape, { depth: GROUND, bevelEnabled: false, curveSegments: 3 }); g.rotateX(-Math.PI / 2);
     WORLD.raw(bakeByNormal(g, 0x8cc063, 0x9b6b43));
     for (const l of W.lakes) {
@@ -533,13 +537,19 @@ function createScene(container, cb = {}) {
         const ig = new THREE.CylinderGeometry(is.r, is.r * 1.08, 0.9, 10); ig.translate(is.c[0], 0.45, is.c[1]); WORLD.raw(bakeByNormal(ig, 0x7fb75a, 0xa98a5c));
       }
     }
+    for (const o of W.ponds || []) {
+      const v2 = o.poly.map(([x, z]) => new THREE.Vector2(x, -z)); const xs = o.poly.map(p => p[0]), zs = o.poly.map(p => p[1]);
+      const pc = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2], pr = [(Math.max(...xs) - Math.min(...xs)) / 2, (Math.max(...zs) - Math.min(...zs)) / 2];
+      WORLD.raw(bake(flatShapeGeo(new THREE.Shape(v2), 0.02), 0x2c6f7d));
+      const wm = new THREE.Mesh(flatShapeGeo(new THREE.Shape(v2), 0.44), makeWater(pc, pr, { amp: 1 })); wm.receiveShadow = true; wm.renderOrder = 2; scene.add(wm);
+    }
     // stream (Jembatan Cinta)
     const [a, b] = W.channel; const len = Math.hypot(b[0] - a[0], b[1] - a[1]); const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
     const sm = new THREE.Mesh(new THREE.PlaneGeometry(len + 1.5, 1.5).rotateX(-Math.PI / 2), makeWater([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [len, 1.2]));
     sm.position.set((a[0] + b[0]) / 2, GROUND + 0.05, (a[1] + b[1]) / 2); sm.rotation.y = -ang; sm.renderOrder = 2; scene.add(sm);
     WORLD.add(GEO.box, 0xe3cf98, (a[0] + b[0]) / 2, GROUND + 0.006, (a[1] + b[1]) / 2, 0, -ang, 0, len + 1.8, 0.01, 2.2);
     // grass patches
-    for (let i = 0; i < 70; i++) { const p = [rr(-46, 48), rr(-34, 35)]; if (!inPoly(p, W.land) || inLake(p, 1.5)) continue; WORLD.add(GEO.cyl8, pick([0x80b75a, 0x96c86c, 0x7aae53]), p[0], GROUND + 0.004, p[1], 0, rr(0, 3), 0, rr(1.5, 3.5), 0.01, rr(1.2, 2.6)); }
+    for (let i = 0; i < 110; i++) { const p = [rr(BB.x0 + 2, BB.x1 - 2), rr(BB.z0 + 2, BB.z1 - 2)]; if (!inPoly(p, W.land) || inLake(p, 1.5)) continue; WORLD.add(GEO.cyl8, pick([0x80b75a, 0x96c86c, 0x7aae53]), p[0], GROUND + 0.004, p[1], 0, rr(0, 3), 0, rr(1.5, 3.5), 0.01, rr(1.2, 2.6)); }
   }
 
   // ---------------- ROADS & CITY ----------------
@@ -556,14 +566,15 @@ function createScene(container, cb = {}) {
   // city blocks (outside land, avoid roads)
   function nearRoad(p, pad) { return W.roads.some(r => r.pts.some((a, i) => i < r.pts.length - 1 && segDist(p, a, r.pts[i + 1]) < r.w / 2 + pad)); }
   const cityCols = [0xf2e3c6, 0xe9c9a8, 0xd9e3d0, 0xf4d9b8, 0xe4d7ee, 0xcfe0e8, 0xf0ead8];
-  for (let i = 0; i < 260; i++) {
-    const p = [rr(-59, 62), rr(-50, 50)]; const w = rr(2.2, 4.5), d = rr(2.2, 4.5);
+  const TIJ = W.tij, TUN = W.tunnel, tunDist = p => { let m = 1e9; for (let i = 0; i < TUN.length - 1; i++) m = Math.min(m, segDist(p, TUN[i], TUN[i + 1])); return m; };
+  for (let i = 0; i < 420; i++) {
+    const p = [rr(BOARD.x0 + 3, BOARD.x1 - 3), rr(BOARD.z0 + 3, BOARD.z1 - 3)]; const w = rr(2.2, 4.5), d = rr(2.2, 4.5);
     if (inPoly(p, W.land) || nearRoad(p, Math.max(w, d) * 0.75 + 0.6)) continue;
     // keep distance from zoo wall
     let minLand = 99; for (let k = 0; k < W.land.length; k++) minLand = Math.min(minLand, segDist(p, W.land[k], W.land[(k + 1) % W.land.length]));
     if (minLand < Math.max(w, d) * 0.7 + 1.2) continue;
-    if (Math.abs(p[0] - 45) < 7 && p[1] > 43) continue; // TIJ
-    const h = rr(1.2, p[0] > 40 && p[1] < -20 ? 7 : 3.8), col = pick(cityCols), ry = rr(-.15, .15) + (p[0] > 30 && p[1] < -16 ? -0.6 : 0);
+    if ((Math.abs(p[0] - TIJ[0]) < 9.5 && Math.abs(p[1] - TIJ[1]) < 6) || tunDist(p) < 3.2 || Math.hypot(p[0] - W.statue[0], p[1] - W.statue[1]) < 9) continue; // TIJ, mulut terowongan, plaza Sura-Baya
+    const h = rr(1.2, p[0] > BB.x1 - 8 && p[1] < 0 ? 7 : 3.8), col = pick(cityCols), ry = rr(-.15, .15) + (p[0] > 10 && p[1] < 0 ? -1.1 : 0);
     WORLD.add(GEO.box, col, p[0], h / 2, p[1], 0, ry, 0, w, h, d, 0.06);
     if (RAND() > 0.45) WORLD.add(GEO.cone4, pick([0xcf6a45, 0xb9553a, 0x9a6b54]), p[0], h + 0.55, p[1], 0, Math.PI / 4 + ry, 0, Math.max(w, d) * 0.74, 1.1, Math.max(w, d) * 0.74);
     else WORLD.add(GEO.box, 0xbfb6a3, p[0], h + 0.08, p[1], 0, ry, 0, w * 0.9, 0.16, d * 0.9);
@@ -571,7 +582,7 @@ function createScene(container, cb = {}) {
   }
   // TIJ terminal
   {
-    const x = 45, z = 48.2; WORLD.box(0xe9eef0, x, 1.2, z, 13, 2.4, 5.2); WORLD.box(0x2f8f8f, x, 2.6, z, 14, 0.35, 6.0); WORLD.box(0xf0b84a, x - 6, 3.4, z, 1.2, 1.4, 1.2);
+    const [x, z] = TIJ; WORLD.box(0xe9eef0, x, 1.2, z, 13, 2.4, 5.2); WORLD.box(0x2f8f8f, x, 2.6, z, 14, 0.35, 6.0); WORLD.box(0xf0b84a, x - 6, 3.4, z, 1.2, 1.4, 1.2);
     WIN.add(GEO.box, 0, x, 1.3, z, 0, 0, 0, 13.05, 0.6, 4.2);
     const tt = textTexture('TERMINAL JOYOBOYO', { w: 512, h: 72, bg: '#2f8f8f', fg: '#ffffff', font: '800 40px "Bricolage Grotesque", system-ui, sans-serif' });
     const sp = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.25), new THREE.MeshBasicMaterial({ map: tt })); sp.position.set(x, 3.3, z - 3.02); sp.rotation.y = Math.PI; scene.add(sp);
@@ -579,12 +590,14 @@ function createScene(container, cb = {}) {
   }
   // tunnel portal (south gate)
   {
-    const x = 45, z = 38.8; WORLD.box(0xd8cfbe, x, 0.6, z, 4.2, 1.2, 2.4); WORLD.box(0x2c3138, x, 0.45, z + 0.2, 2.6, 0.9, 2.2); WORLD.box(0x3fa37a, x, 1.3, z, 4.6, 0.3, 2.8);
-    NEON.box(0, x, 1.02, z - 1.22, 2.7, 0.08, 0.05);
+    // mulut terowongan di luar Pintu Selatan + jalur terowongan (garis putus) menuju TIJ, mengikuti OSM
+    const a = TUN[2], b = TUN[3], ang = -Math.atan2(b[1] - a[1], b[0] - a[0]), x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
+    WORLD.add(GEO.box, 0xd8cfbe, x, 0.6, z, 0, ang, 0, 2.4, 1.2, 4.2); WORLD.add(GEO.box, 0x2c3138, x, 0.45, z, 0, ang, 0, 2.5, 0.9, 2.6); WORLD.add(GEO.box, 0x3fa37a, x, 1.3, z, 0, ang, 0, 2.8, 0.3, 4.6);
+    for (let i = 3; i < TUN.length - 1; i++) { const p = TUN[i], q = TUN[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.round(L / 1.6)), an = -Math.atan2(q[1] - p[1], q[0] - p[0]); for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; WORLD.add(GEO.box, 0x3fa37a, p[0] + (q[0] - p[0]) * t, 0.1, p[1] + (q[1] - p[1]) * t, 0, an, 0, 0.9, 0.03, 0.5); } }
   }
 
   // ---------------- PATHS ----------------
-  const PATH_C = 0xebd8a6, CURB_C = 0xccb381;
+  const PATH_C = 0xebd8a6, CURB_C = 0xccb381, PATH_W = 1.2;
   const bridgeP = NODES.I;
   for (const e of EDGES) {
     let a = NODES[e.a], b = NODES[e.b];
@@ -592,12 +605,12 @@ function createScene(container, cb = {}) {
       const [p, q] = e.a === 'I' ? [b, a] : [a, b]; const L = Math.hypot(q[0] - p[0], q[1] - p[1]); const t = Math.max(0, (L - 1.9) / L); a = p; b = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
     }
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = -Math.atan2(b[1] - a[1], b[0] - a[0]), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-    WORLD.add(GEO.box, CURB_C, mx, GROUND + 0.02, mz, 0, ang, 0, L, 0.04, 2.25);
-    WORLD.add(GEO.box, PATH_C, mx, GROUND + 0.045, mz, 0, ang, 0, L, 0.05, 1.75);
+    WORLD.add(GEO.box, CURB_C, mx, GROUND + 0.02, mz, 0, ang, 0, L, 0.04, PATH_W + 0.4);
+    WORLD.add(GEO.box, PATH_C, mx, GROUND + 0.045, mz, 0, ang, 0, L, 0.05, PATH_W);
     // lamps
-    const n = Math.floor(L / 7); for (let k = 1; k <= n; k++) { const t = k / (n + 1); const px = a[0] + (b[0] - a[0]) * t, pz = a[1] + (b[1] - a[1]) * t; const nx = Math.sin(-ang) * 1.25, nz = Math.cos(-ang) * 1.25; const side = k % 2 ? 1 : -1; lamp(px + nx * side, pz + nz * side); }
+    const n = Math.floor(L / 9); for (let k = 1; k <= n; k++) { const t = k / (n + 1); const px = a[0] + (b[0] - a[0]) * t, pz = a[1] + (b[1] - a[1]) * t; const nx = Math.sin(-ang) * 0.95, nz = Math.cos(-ang) * 0.95; const side = k % 2 ? 1 : -1; lamp(px + nx * side, pz + nz * side); }
   }
-  for (const [id, p] of Object.entries(NODES)) { if (id === 'I') continue; WORLD.add(GEO.cyl12, CURB_C, p[0], GROUND + 0.02, p[1], 0, 0, 0, 1.12, 0.04, 1.12); WORLD.add(GEO.cyl12, PATH_C, p[0], GROUND + 0.046, p[1], 0, 0, 0, 0.88, 0.05, 0.88); }
+  for (const [id, p] of Object.entries(NODES)) { if (id === 'I') continue; WORLD.add(GEO.cyl12, CURB_C, p[0], GROUND + 0.02, p[1], 0, 0, 0, PATH_W / 2 + 0.2, 0.04, PATH_W / 2 + 0.2); WORLD.add(GEO.cyl12, PATH_C, p[0], GROUND + 0.046, p[1], 0, 0, 0, PATH_W / 2, 0.05, PATH_W / 2); }
   function lamp(x, z) { WORLD.cyl(0x2f4a3c, x, GROUND + 0.9, z, 0.06, 1.8, 5); WORLD.box(0x2f4a3c, x, GROUND + 1.82, z, 0.34, 0.08, 0.34); WIN.add(GEO.box, 0, x, GROUND + 1.68, z, 0, 0, 0, 0.22, 0.2, 0.22); lampPos.push(x, GROUND + 1.7, z); }
   // Jembatan Cinta (arched bridge, pink rails)
   {
@@ -609,7 +622,7 @@ function createScene(container, cb = {}) {
   }
 
   // ---------------- WALL ----------------
-  const GATES = [[23.5, -7.6], [45, 36], [49.6, 6.5]];
+  const GATES = W.gates;
   for (let i = 0; i < W.land.length; i++) {
     const a = W.land[i], b = W.land[(i + 1) % W.land.length]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); const n = Math.ceil(L / 1.6); const ang = -Math.atan2(b[1] - a[1], b[0] - a[0]);
     for (let k = 0; k < n; k++) {
@@ -623,7 +636,7 @@ function createScene(container, cb = {}) {
   const trees = [];
   const occupied = (p, pad) => {
     if (!inPoly(p, W.land)) return true; if (inLake(p, 1.0 + pad * 0.3)) return true;
-    for (const e of EDGES) if (segDist(p, NODES[e.a], NODES[e.b]) < 1.45 + pad) return true;
+    for (const e of EDGES) if (segDist(p, NODES[e.a], NODES[e.b]) < PATH_W / 2 + 0.75 + pad) return true;
     for (const z of DATA.zones) { if (z.id === 'perahu' || z.id === 'aoudad') continue; const r = z.rect ? Math.max(z.rect[0], z.rect[1]) * 0.55 : z.r; if (Math.hypot(p[0] - z.pos[0], p[1] - z.pos[1]) < r + 0.7 + pad) return true; }
     for (const q of DATA.pois) if (Math.hypot(p[0] - q.pos[0], p[1] - q.pos[1]) < 1.4 + pad) return true;
     if (segDist(p, W.channel[0], W.channel[1]) < 1.6) return true;
@@ -635,7 +648,7 @@ function createScene(container, cb = {}) {
     const nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
     for (let k = 0; k < n; k++) { const t = (k + RAND()) / n; for (const inset of [1.3, 2.9]) { let p = [a[0] + (b[0] - a[0]) * t + nx * inset, a[1] + (b[1] - a[1]) * t + nz * inset]; if (!inPoly(p, W.land)) p = [a[0] + (b[0] - a[0]) * t - nx * inset, a[1] + (b[1] - a[1]) * t - nz * inset]; if (GATES.some(g => Math.hypot(g[0] - p[0], g[1] - p[1]) < 4)) continue; if (!occupied(p, -0.4) && RAND() > 0.18) trees.push({ p, s: rr(0.85, 1.35), t: RAND() > 0.82 ? 'cone' : 'round' }); } }
   }
-  for (let i = 0; i < 1400 && trees.length < 560; i++) { const p = [rr(-47, 49), rr(-36, 36)]; if (!occupied(p, 0) && !trees.some(t => Math.hypot(t.p[0] - p[0], t.p[1] - p[1]) < 1.5)) trees.push({ p, s: rr(0.75, 1.3), t: RAND() > 0.86 ? 'cone' : RAND() > 0.93 ? 'palm' : 'round' }); }
+  for (let i = 0; i < 2600 && trees.length < 900; i++) { const p = [rr(BB.x0, BB.x1), rr(BB.z0, BB.z1)]; if (!occupied(p, 0) && !trees.some(t => Math.hypot(t.p[0] - p[0], t.p[1] - p[1]) < 1.5)) trees.push({ p, s: rr(0.75, 1.3), t: RAND() > 0.86 ? 'cone' : RAND() > 0.93 ? 'palm' : 'round' }); }
   for (const l of W.lakes) for (const is of l.islands) if (is.kind === 'bekantan') for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + 0.4; trees.push({ p: [is.c[0] + Math.cos(a) * is.r * 0.55, is.c[1] + Math.sin(a) * is.r * 0.55], s: rr(0.8, 1.05), t: 'round', y: 0.9 }); }
   // street trees in city
   for (const r of W.roads) for (let i = 0; i < r.pts.length - 1; i++) { const a = r.pts[i], b = r.pts[i + 1]; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); const nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L; for (let k = 0; k < L / 4; k++) { const t = (k + .5) / (L / 4); for (const s of [1, -1]) { const p = [a[0] + (b[0] - a[0]) * t + nx * s * (r.w / 2 + 1.3), a[1] + (b[1] - a[1]) * t + nz * s * (r.w / 2 + 1.3)]; if (inPoly(p, W.land) || nearRoad(p, 0.6) || Math.abs(p[0]) > 60 || Math.abs(p[1]) > 50) continue; trees.push({ p, s: rr(.7, .95), t: 'round', y: 0 }); } } }
@@ -687,22 +700,22 @@ function createScene(container, cb = {}) {
   // build per zone
   const B = {
     gerbang(z) {
-      const k = WORLD; const dir = [7 / 7.28, -2 / 7.28]; const [gx, gz] = [23.5, -7.6]; const ang = -Math.atan2(dir[1], dir[0]);
+      const k = WORLD; const dir = W.gate.dir; const [gx, gz] = W.gate.pos; const ang = -Math.atan2(dir[1], dir[0]); const [sx, sz] = W.statue, PLn = NODES.PL;
       for (const s of [-1, 1]) { const px = gx + dir[0] * 2.5 * s, pz = gz + dir[1] * 2.5 * s; k.add(GEO.box, 0xf2eadb, px, GROUND + 1.5, pz, 0, ang, 0, 0.9, 3, 0.9); k.add(GEO.box, 0x2e7b55, px, GROUND + 3.1, pz, 0, ang, 0, 1.1, 0.25, 1.1); k.add(GEO.cone4, 0xf0b84a, px, GROUND + 3.55, pz, 0, ang + Math.PI / 4, 0, 0.6, 0.7, 0.6); }
       k.add(GEO.box, 0x2e7b55, gx, GROUND + 3.15, gz, 0, ang, 0, 5.6, 0.7, 0.5);
       const tex = textTexture('KEBUN BINATANG SURABAYA', { w: 1024, h: 120, bg: '#2e7b55', fg: '#ffd25a', font: '800 64px "Bricolage Grotesque", system-ui, sans-serif' });
       const nrm = [-dir[1], dir[0]]; for (const s of [1, -1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 0.62), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); pl.position.set(gx + nrm[0] * 0.27 * s, GROUND + 3.15, gz + nrm[1] * 0.27 * s); pl.rotation.y = ang + (s > 0 ? 0 : Math.PI); scene.add(pl); }
       // plaza Sura & Baya outside
-      k.add(GEO.cyl20, 0xe6dcc8, 25.4, 0.07, -12.4, 0, 0, 0, 4.8, 0.08, 4.0);
-      k.add(GEO.cyl12, 0xd7cbb3, 27, 0.4, -14, 0, 0, 0, 1.5, 0.7, 1.5); k.add(GEO.cyl12, 0xc4b79c, 27, 0.8, -14, 0, 0, 0, 1.25, 0.12, 1.25);
+      k.add(GEO.cyl20, 0xe6dcc8, (gx + sx) / 2, 0.07, (gz + sz) / 2 + 0.3, 0, 0, 0, 3.2, 0.08, 3.0);
+      k.add(GEO.cyl12, 0xd7cbb3, sx, 0.4, sz, 0, 0, 0, 1.5, 0.7, 1.5); k.add(GEO.cyl12, 0xc4b79c, sx, 0.8, sz, 0, 0, 0, 1.25, 0.12, 1.25);
       // shark (Sura)
       const sh = new Kit(); sh.ball(0x8ea7b6, 0, 0, 0, 0.95, 0.32, 0.3, GEO.ico1); sh.add(GEO.cone4, 0x7d95a3, -0.95, 0.2, 0, 0, 0, 0.9, 0.08, 0.55, 0.3); sh.add(GEO.cone4, 0x7d95a3, 0.05, 0.42, 0, 0, 0, -0.3, 0.05, 0.45, 0.2); sh.box(0xf3f0e8, 0.55, -0.12, 0, 0.45, 0.1, 0.32); sh.ball(0x111, 0.7, 0.08, 0.2, 0.04); sh.ball(0x111, 0.7, 0.08, -0.2, 0.04);
-      const shm = sh.mesh(); shm.position.set(26.6, 2.0, -14.2); shm.rotation.set(0.2, -0.4, 0.75); scene.add(shm);
+      const shm = sh.mesh(); shm.position.set(sx - 0.4, 2.0, sz - 0.2); shm.rotation.set(0.2, -0.4, 0.75); scene.add(shm);
       // crocodile (Baya)
       const cr = new Kit(); cr.add(GEO.cap, 0x5f7d3b, 0, 0, 0, 0, 0, Math.PI / 2, 0.22, 0.9, 0.26); cr.add(GEO.box, 0x5f7d3b, 0.85, 0.02, 0, 0, 0, 0, 0.6, 0.16, 0.28); cr.add(new THREE.ConeGeometry(0.2, 1, 6), 0x55713a, -1.0, 0, 0, 0, 0, Math.PI / 2, 1, 0.9, 1); for (let i = 0; i < 6; i++) cr.box(0x4a6332, -0.5 + i * 0.22, 0.24, 0, 0.08, 0.08, 0.08); cr.ball(0xe8d24a, 0.68, 0.14, 0.12, 0.05); cr.ball(0xe8d24a, 0.68, 0.14, -0.12, 0.05);
-      const crm = cr.mesh(); crm.position.set(27.5, 1.95, -13.8); crm.rotation.set(-0.2, 2.6, 0.8); scene.add(crm);
+      const crm = cr.mesh(); crm.position.set(sx + 0.5, 1.95, sz + 0.2); crm.rotation.set(-0.2, 2.6, 0.8); scene.add(crm);
       // ticket booths
-      hut(WORLD, 21.6, -10.6, 1.6, 1.2, 1.2, 0xf2eadb, 0x2e7b55, 0.28, WIN); hut(WORLD, 25.6, -11.6, 1.6, 1.2, 1.2, 0xf2eadb, 0x2e7b55, 0.28, WIN);
+      for (const s of [-1, 1]) hut(WORLD, gx + dir[0] * 4.6 * s + (gx - PLn[0]) * 0.55, gz + dir[1] * 4.6 * s + (gz - PLn[1]) * 0.55, 1.6, 1.2, 1.2, 0xf2eadb, 0x2e7b55, ang, WIN);
     },
     selatan(z) { const k = WORLD; const [gx, gz] = [45, 36]; for (const s of [-1, 1]) { k.box(0xf2eadb, gx + s * 2.2, GROUND + 1.1, gz, 0.7, 2.2, 0.7); k.box(0x2e7b55, gx + s * 2.2, GROUND + 2.3, gz, 0.9, 0.2, 0.9); } k.box(0x2e7b55, gx, GROUND + 2.35, gz, 4.8, 0.5, 0.4); hut(k, 47, 34.3, 1.4, 1.2, 1.1, 0xf2eadb, 0x2e7b55, 0, WIN); },
     pos12(z) { const k = WORLD; const [x, zz] = z.pos; k.box(0x6b7077, x, GROUND + 0.02, zz, 6.4, 0.06, 5.2); for (let i = 0; i < 5; i++) k.box(0xf3eedd, x - 2.6 + i * 1.3, GROUND + 0.06, zz - 1.2, 0.06, 0.02, 1.9); for (let i = 0; i < 5; i++) k.box(0xf3eedd, x - 2.6 + i * 1.3, GROUND + 0.06, zz + 1.4, 0.06, 0.02, 1.9);
@@ -733,10 +746,11 @@ function createScene(container, cb = {}) {
     },
     menara(z) { const [x, zz] = z.pos; const k = WORLD; k.cyl(0xe9dfc9, x, GROUND + 0.25, zz, 1.5, 0.5, 8); k.add(new THREE.CylinderGeometry(0.85, 1.05, 1, 8), 0xf4ede0, x, GROUND + 2.7, zz, 0, 0, 0, 1, 4.6, 1); for (let f = 0; f < 3; f++) WIN.add(new THREE.CylinderGeometry(0.88, 0.98, 1, 8), 0, x, GROUND + 1.4 + f * 1.35, zz, 0, 0.2, 0, 1, 0.35, 1); k.cyl(0xd0573b, x, GROUND + 5.1, zz, 1.25, 0.25, 8); k.cone(0xd0573b, x, GROUND + 6.1, zz, 1.25, 1.8, 8); k.cyl(0x444, x, GROUND + 7.4, zz, 0.03, 1, 5); k.box(0xd23b3b, x + 0.25, GROUND + 7.7, zz, 0.45, 0.28, 0.02); k.box(0xf4ede0, x + 0.25, GROUND + 7.5, zz, 0.45, 0.14, 0.021); },
     perahu(z) {
-      const [dx, dz] = NODES.H; const ang = Math.atan2(-13 - dz, -17 - dx);
-      for (let i = 0; i < 4; i++) WORLD.add(GEO.box, 0xa06b40, dx - 1.2 - i * 0.7, GROUND - 0.05, dz - 0.6 - i * 0.25, 0, -ang, 0, 0.7, 0.12, 1.6);
-      hut(WORLD, dx + 1.3, dz - 1.9, 1.3, 1.1, 1.0, 0xf2eadb, 0x2b8ba3, 0, WIN);
-      const l = W.lakes[0];
+      // dermaga: dari simpul jalur H ke tepi danau terdekat
+      const l = W.lakes[0]; const [hx, hz] = NODES.H; const ang = Math.atan2(l.c[1] - hz, l.c[0] - hx), ux = Math.cos(ang), uz = Math.sin(ang);
+      let reach = 1; while (reach < 30 && ((hx + ux * reach - l.c[0]) / l.rx) ** 2 + ((hz + uz * reach - l.c[1]) / l.rz) ** 2 > 0.92) reach += 0.25;
+      const n = Math.ceil((reach + 0.8) / 0.7); for (let i = 1; i <= n; i++) WORLD.add(GEO.box, 0xa06b40, hx + ux * i * 0.7, GROUND - 0.03, hz + uz * i * 0.7, 0, -ang, 0, 0.7, 0.12, 1.3);
+      hut(WORLD, hx + ux * 1.6 - uz * 1.7, hz + uz * 1.6 + ux * 1.7, 1.3, 1.1, 1.0, 0xf2eadb, 0x2b8ba3, -ang, WIN);
       for (let i = 0; i < 4; i++) { const boat = swanBoat(i); scene.add(boat); const ph = i / 4 * TAU; dyn.push((t) => { const a = ph + t * 0.07; const x = l.c[0] + Math.cos(a) * (l.rx - 2.1), zz = l.c[1] + Math.sin(a) * (l.rz - 1.7); boat.position.set(x, 0.45 + Math.sin(t * 2 + i) * 0.03, zz); boat.rotation.y = -a - Math.PI; }); }
       const is = l.islands[0]; spawn('bekantan', 'perahu', { c: is.c, r: is.r * 0.6 }, 4, { y: 0.9, speed: 0.12, scale: 1.25 });
       spawn('rusa', 'perahu', { c: is.c, r: is.r * 0.45 }, 1, { y: 0.9, speed: 0.1, scale: 0.75 });
@@ -1007,8 +1021,8 @@ function createScene(container, cb = {}) {
     flyFocus(z.pos, dist, { ndcY: opts.sheet ? (opts.ndcY || 0.4) : 0 });
   }
   function flyToPoint(p, opts = {}) { flyFocus(p, opts.dist || 30, { ndcY: opts.sheet ? (opts.ndcY || 0.4) : 0 }); }
-  function overview(dur) { flyTo([2, 4], camera.aspect < 0.8 ? 168 : 128, mode2D ? 0.001 : 0.82, 0.06, dur); }
-  function frameRoute(pts, opts = {}) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); } const portrait = camera.aspect < 0.8; const span = Math.max((x1 - x0) * (portrait ? 1.9 : 1), (z1 - z0) * 1.25, 14); const dist = Math.max(42, span * (opts.sheet ? 1.7 : 1.35) + 14); flyFocus([(x0 + x1) / 2, (z0 + z1) / 2], Math.min(dist, 220), { ndcY: opts.sheet ? 0.36 : 0, polar: 0.78 }); }
+  function overview(dur) { flyTo([LCX, LCZ + 3], SPAN * (camera.aspect < 0.8 ? 2.05 : 1.6), mode2D ? 0.001 : 0.82, 0.06, dur); }
+  function frameRoute(pts, opts = {}) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); } const portrait = camera.aspect < 0.8; const span = Math.max((x1 - x0) * (portrait ? 1.9 : 1), (z1 - z0) * 1.25, 14); const dist = Math.max(42, span * (opts.sheet ? 1.7 : 1.35) + 14); flyFocus([(x0 + x1) / 2, (z0 + z1) / 2], Math.min(dist, 285), { ndcY: opts.sheet ? 0.36 : 0, polar: 0.78 }); }
 
   let mode2D = false;
   function setMode(m) { mode2D = m === '2d'; if (mode2D) { controls.minPolarAngle = 0; controls.maxPolarAngle = 0.001; controls.enableRotate = false; flyTo([controls.target.x, controls.target.z], undefined, 0.001, 0, 0.9); } else { controls.minPolarAngle = 0.15; controls.maxPolarAngle = 1.2; controls.enableRotate = true; flyTo([controls.target.x, controls.target.z], undefined, 0.85, undefined, 0.9); } }

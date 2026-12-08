@@ -17,7 +17,7 @@ Prototype project team 5
 
 ## Progress fitur (per 8 Desember 2026)
 
-23 dari 28 item selesai, 3 sebagian, 2 belum.
+24 dari 29 item selesai, 3 sebagian, 2 belum.
 
 ### Pengunjung
 
@@ -32,7 +32,8 @@ Prototype project team 5
 | Itinerary berjalan | Selesai | Tombol "Selesai di A, lanjut ke B" per zona; lokasi pengunjung ikut pindah, bisa lewati zona, progres tersimpan |
 | Info keramaian | Selesai | Tiga tingkat (Sepi/Sedang/Ramai) di peta, halaman zona, itinerary, dan jawaban Kobi |
 | Update realtime tanpa refresh | Selesai | Supabase Realtime: status, keramaian, pengumuman, jadwal, konten zona/fasilitas/satwa; sinkron ulang otomatis setelah koneksi putus |
-| GPS realtime | Selesai | Geolocation browser + batas kawasan dari OpenStreetMap (Nominatim); posisi di peta diorama bersifat perkiraan |
+| GPS realtime | Selesai | Geolocation browser + batas kawasan dari OpenStreetMap (Nominatim); lat/lon diproyeksikan langsung ke peta |
+| Peta skala nyata | Selesai | Batas lahan, jalur, kolam, jalan raya, dan posisi zona dari OpenStreetMap (`node tools/peta-osm.mjs`); 1 unit = 5 m. Danau perahu, Jembatan Cinta, dan 4 wahana tanpa data OSM masih perkiraan |
 | Tampilan HP: peta penuh + panel geser | Selesai | Panel bawah bisa ditarik naik-turun (peta penuh / setengah / panel penuh) |
 | Jadwal feeding & pertunjukan | Selesai | Pengingat selama tab terbuka |
 | Akun pengunjung | Selesai | Favorit, paspor stamp, rencana tersimpan, survei kepuasan |

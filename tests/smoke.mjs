@@ -174,7 +174,7 @@ check('konsol keramaian: tepat 3 tingkat', await (async () => { await page.click
   // GPS
   await m.click('#c-loc'); await m.waitForFunction(() => __jelajah.st.user && __jelajah.st.user.src === 'gps', null, { timeout: T });
   const u1 = await m.evaluate(() => __jelajah.st.user);
-  check('GPS: posisi tampil di dalam peta', Math.abs(u1.pos[0]) < 50 && Math.abs(u1.pos[1]) < 40 && /^dekat /.test(u1.name), JSON.stringify(u1.pos));
+  check('GPS: lat/lon diproyeksikan tepat ke peta skala nyata', Math.abs(u1.pos[0] - 2.2) < 0.15 && Math.abs(u1.pos[1] + 4.4) < 0.15 && /^dekat /.test(u1.name), JSON.stringify(u1.pos));
   check('GPS: batas kawasan diambil dari OpenStreetMap', osmHits === 1 && await m.evaluate(() => __jelajah.GPS.src === 'osm'));
   await ctx.setGeolocation({ latitude: -7.29700, longitude: 112.73800 }); await m.waitForFunction(p => { const u = __jelajah.st.user; return u && u.src === 'gps' && (u.pos[0] !== p[0] || u.pos[1] !== p[1]); }, u1.pos, { timeout: T });
   check('GPS: posisi berpindah mengikuti pengguna', true);

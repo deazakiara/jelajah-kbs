@@ -14,7 +14,7 @@ Catatan jujur tentang apa yang masih kurang di paket Jelajah KBS, diurutkan dari
 
 ## P0 · Wajib sebelum dibuka untuk umum
 
-1. **Data lapangan.** Koordinat zona masih dari denah kasar; harga wahana dan jadwal feeding sebagian dari sumber 2017. Perlu survei bersama pengelola KBS (minimal 3 titik GPS untuk kalibrasi) dan verifikasi tiap titik lewat menu *Data lokasi*.
+1. **Data lapangan.** Peta sudah berskala nyata dari OpenStreetMap, tetapi danau perahu, Jembatan Cinta, Go-Kart, GIZ Park, Rainbow Park, Kolam Renang Anak, dan fasilitas kecil tanpa padanan OSM masih perkiraan; harga wahana dan jadwal feeding sebagian dari sumber 2017. Perlu survei bersama pengelola KBS dan verifikasi tiap titik lewat menu *Data lokasi*.
 2. **Email & akun.** Pasang SMTP sendiri (email bawaan Supabase sangat dibatasi), buat halaman reset kata sandi yang proper (sekarang memakai jendela `prompt`), dan ganti password akun demo.
 3. **Kebijakan privasi & syarat penggunaan.** Form daftar meminta persetujuan, tapi halamannya belum ada. Karena menyimpan email dan riwayat lokasi (QR), ini terkait UU PDP. Tentukan juga berapa lama `qr_scans` disimpan.
 4. **Kelola konten dari konsol.** Pengelola baru bisa buka-tutup, verifikasi, jadwal, dan pengumuman. Mengubah nama/harga/deskripsi zona, menambah satwa, atau memindah titik QR masih harus lewat Supabase Table Editor. Zona baru belum bisa muncul di peta 3D karena bentuk dunia masih ditulis di `src/data.js`.

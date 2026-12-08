@@ -234,6 +234,8 @@ p { margin: 0; }
 .mapctl .sep { height: 1px; background: var(--line); margin: 2px 6px; }
 #compass-ico { color: var(--coral); transition: transform .15s linear; }
 .legend { position: absolute; left: 16px; bottom: 18px; z-index: 8; display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 8px 12px; border-radius: 12px; background: var(--glass); backdrop-filter: blur(10px); box-shadow: var(--shadow-1); font-size: 12px; font-weight: 650; color: var(--ink-2); max-width: calc(100% - 110px); }
+.osmcredit { position: absolute; right: 74px; bottom: 20px; z-index: 8; padding: 3px 8px; border-radius: 8px; background: var(--glass); backdrop-filter: blur(10px); font-size: 11px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
+.osmcredit:hover { text-decoration: underline; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
 .legend i.you { background: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); }
@@ -582,6 +584,8 @@ p { margin: 0; }
   .banner { top: 58px; }
   #z-in, #z-out, .mapctl .sep { display: none; }
   .legend { display: none; }
+  .osmcredit { right: auto; left: 10px; bottom: calc(min(var(--sheet-h, 46%), 62%) + 12px); transition: bottom .28s cubic-bezier(.2, .8, .2, 1); }
+  body[data-sheet="full"] .osmcredit { display: none; }
   .kobi-drawer { position: fixed; inset: auto 0 0 0; top: 64px; width: auto; right: 0; border-radius: 22px 22px 0 0; }
   .mtabs { display: flex !important; }
   #v-admin { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }

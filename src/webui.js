@@ -67,7 +67,7 @@ function mkPin(key, html, pos) { const w = document.createElement('div'); w.clas
 function rmPin(key) { if (pinEls[key]) { pinEls[key].remove(); S.removePin(key); delete pinEls[key]; } }
 ZONES.forEach(z => { const w = mkPin('z:' + z.id, `<button class="zpin" style="--c:${CAT[z.cat].color}" aria-label="${esc(z.name)}"><span class="bub"><span class="pic">${ICO(z.icon || 'paw')}</span><span class="lbl">${esc(PIN_NAME[z.id] || z.name)}</span></span><span class="stem"></span><span class="foot"></span></button>`, [z.pos[0], PIN_Y[z.id] || 2.4, z.pos[1]]); w.querySelector('button').onclick = e => { e.stopPropagation(); PIN_HANDLERS.zone && PIN_HANDLERS.zone(z.id); }; });
 POIS.forEach(p => { const t = POI_T[p.type]; const w = mkPin('p:' + p.id, `<button class="fpin" style="--c:${t.color}" aria-label="${esc(p.name)}">${ICO(t.icon)}</button>`, [p.pos[0], p.id === 'foto-surabaya' ? 3.4 : 2.0, p.pos[1]]); w.querySelector('button').onclick = e => { e.stopPropagation(); PIN_HANDLERS.poi && PIN_HANDLERS.poi(p.id); }; });
-[['Jl. Raya Darmo', [55.5, 0.4, 2]], ['Jl. Diponegoro', [27, 0.4, -36]], ['Jl. Setail', [11.5, 0.4, -28]], ['Jl. Joyoboyo', [-12, 0.4, 42.4]], ['Terminal Joyoboyo', [45, 4.2, 48.2]]].forEach(([n, p], i) => mkPin('r:' + i, `<div class="rlbl">${n}</div>`, p));
+[...DATA.world.roads.map(r => { let b = 0, bl = 0; for (let i = 0; i < r.pts.length - 1; i++) { const l = Math.hypot(r.pts[i + 1][0] - r.pts[i][0], r.pts[i + 1][1] - r.pts[i][1]); if (l > bl) { bl = l; b = i; } } return [r.name, [(r.pts[b][0] + r.pts[b + 1][0]) / 2, 0.4, (r.pts[b][1] + r.pts[b + 1][1]) / 2]]; }), ['Terminal Joyoboyo', [DATA.world.tij[0], 4.2, DATA.world.tij[1]]]].forEach(([n, p], i) => mkPin('r:' + i, `<div class="rlbl">${n}</div>`, p));
 let currentView = 'landing';
 function refreshPins() {
   const z = st.zoom, far = z > 100, mid = z > 62 && !far, admin = currentView === 'admin', f = admin ? 'semua' : st.filter;
@@ -190,7 +190,7 @@ function enterApp() {
   st.trip = U.trip; if (st.trip && st.trip.day !== dayKey()) { st.trip = null; U.setTrip(null); } // itinerary kemarin tidak dilanjutkan
   if (pendingQR) { U.setLoc(pendingQR); toast('Lokasi dari QR: ' + QMAP[pendingQR].name); pendingQR = null; }
   setSheet(MQ_MOBILE.matches ? 'half' : SHEET.state, { animate: false });
-  setTab('home'); if (st.user) S.flyToPoint(st.user.pos, { dist: 74, ...sheetCam() }); else if (MQ_MOBILE.matches) S.frameRoute([[-48, -37], [50, 36]], sheetCam()); else S.overview();
+  setTab('home'); if (st.user) S.flyToPoint(st.user.pos, { dist: 74, ...sheetCam() }); else if (MQ_MOBILE.matches) S.frameRoute([[DATA.world.bbox.x0, DATA.world.bbox.z0], [DATA.world.bbox.x1, DATA.world.bbox.z1]], sheetCam()); else S.overview();
   if (store.get('jelajah.gps', false) && !GPS.on && navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted' && currentView === 'app') gpsStart(); }).catch(() => { });
   const last = st.annc[0]; if (last && !last.seenByVisitor) { showBanner(last.text, last.t); last.seenByVisitor = true; saveOps(); }
 }
@@ -725,31 +725,19 @@ function bindAdmin() {
 // Batas kawasan KBS diambil dari OpenStreetMap (Nominatim, way 279576577) untuk mengecek apakah pengunjung
 // sedang di dalam kebun binatang; hasilnya disimpan 30 hari di perangkat. Bila OSM tidak bisa dihubungi,
 // dipakai salinan batas yang tertanam di bawah.
-// Peta 3D adalah diorama skematis (tidak persis berskala), jadi lat/lon dipetakan lewat titik kontrol di
-// sepanjang batas kawasan: transformasi afin + koreksi berbobot jarak. Akurasinya perkiraan (±20–40 m).
+// Peta 3D berskala nyata (geometri dari OpenStreetMap, lihat tools/peta-osm.mjs), jadi lat/lon cukup
+// diproyeksikan lurus ke koordinat peta: x = (lon - lon0) * mLon / unit, z = -(lat - lat0) * mLat / unit.
+// Galat yang tersisa berasal dari GPS perangkat itu sendiri (umumnya 5–15 m di tempat terbuka).
 // ============================================================
 const GPS = {
   osm: 'https://nominatim.openstreetmap.org/lookup?osm_ids=W279576577&format=jsonv2&polygon_geojson=1',
-  o: [112.7364, -7.2958], mLon: 110420, mLat: 110570, // titik acuan & meter per derajat di lintang Surabaya
+  o: [DATA.world.geo.lon0, DATA.world.geo.lat0], mLon: DATA.world.geo.mLon, mLat: DATA.world.geo.mLat, unit: DATA.world.geo.unit, // titik acuan & meter per derajat di lintang Surabaya
   // batas kawasan [lon, lat] (salinan OpenStreetMap, © kontributor OpenStreetMap, ODbL)
   poly: [[112.73379, -7.29572], [112.73436, -7.29617], [112.73521, -7.29681], [112.7358, -7.2973], [112.73627, -7.2976], [112.73657, -7.29779], [112.73706, -7.29787], [112.73778, -7.29791], [112.7378, -7.29817], [112.73823, -7.29793], [112.73871, -7.29762], [112.73897, -7.29729], [112.73909, -7.29683], [112.7391, -7.29657], [112.739, -7.29631], [112.73878, -7.29619], [112.73793, -7.29608], [112.7371, -7.29444], [112.73654, -7.29336], [112.73582, -7.29385], [112.73492, -7.29457], [112.73422, -7.29524]],
-  // titik kontrol: [meter timur, meter utara dari titik acuan] → [x, z] di peta
-  cp: [[[15, 270], [2, -37]], [[-64, 216], [-18.3, -32.3]], [[-163, 136], [-36.5, -10.8]], [[-241, 62], [-46, 11.3]], [[-288, 9], [-48, 28]], [[-131, -112], [-11.4, 36]], [[19, -220], [22.8, 36]], [[155, -262], [49, 36]], [[232, -218], [49.5, 22]], [[284, -165], [50, 10]], [[298, -85], [48.5, -2]], [[279, -50], [47, -12]], [[169, -31], [20, -7]], [[77, 150], [9.2, -25]]],
   watch: null, on: false, last: null, lastRoute: 0,
 };
 GPS.toM = (lon, lat) => [(lon - GPS.o[0]) * GPS.mLon, (lat - GPS.o[1]) * GPS.mLat];
-(() => { // kuadrat terkecil untuk transformasi afin dari titik kontrol
-  const S = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], bx = [0, 0, 0], bz = [0, 0, 0];
-  for (const [[x, y], [u, v]] of GPS.cp) { const a = [x, y, 1]; for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) S[i][j] += a[i] * a[j]; bx[i] += a[i] * u; bz[i] += a[i] * v; } }
-  const solve = b => { const m = S.map((r, i) => [...r, b[i]]); for (let i = 0; i < 3; i++) { let p = i; for (let k = i + 1; k < 3; k++) if (Math.abs(m[k][i]) > Math.abs(m[p][i])) p = k; [m[i], m[p]] = [m[p], m[i]]; for (let k = 0; k < 3; k++) if (k !== i) { const f = m[k][i] / m[i][i]; for (let j = i; j < 4; j++) m[k][j] -= f * m[i][j]; } } return m.map((r, i) => r[3] / r[i]); };
-  GPS.ax = solve(bx); GPS.az = solve(bz);
-  GPS.res = GPS.cp.map(([[x, y], [u, v]]) => [x, y, u - (GPS.ax[0] * x + GPS.ax[1] * y + GPS.ax[2]), v - (GPS.az[0] * x + GPS.az[1] * y + GPS.az[2])]);
-})();
-GPS.toMap = (lon, lat) => {
-  const [x, y] = GPS.toM(lon, lat); let u = GPS.ax[0] * x + GPS.ax[1] * y + GPS.ax[2], v = GPS.az[0] * x + GPS.az[1] * y + GPS.az[2], sw = 0, du = 0, dv = 0;
-  for (const [cx, cy, ru, rv] of GPS.res) { const d2 = (x - cx) ** 2 + (y - cy) ** 2; if (d2 < 1) return [u + ru, v + rv]; const w = 1 / d2; sw += w; du += w * ru; dv += w * rv; }
-  return [u + du / sw, v + dv / sw];
-};
+GPS.toMap = (lon, lat) => { const [x, y] = GPS.toM(lon, lat); return [x / GPS.unit, -y / GPS.unit]; };
 // jarak (meter) ke batas kawasan: 0 bila di dalam
 GPS.outside = (lon, lat) => {
   const p = GPS.toM(lon, lat), P = GPS.poly.map(c => GPS.toM(c[0], c[1])); let inside = false, best = 1e9;
