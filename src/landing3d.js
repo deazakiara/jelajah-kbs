@@ -1,13 +1,12 @@
 // ============================================================
-// VIGNETTE 3D — kartu "Apa saja yang ada di Jelajah KBS" di landing page
+// FITUR SINEMATIK — "Apa saja yang ada di Jelajah KBS" di landing page
 // ============================================================
-// Satu WebGLRenderer bersama (canvas di luar DOM) menggambar diorama kecil untuk tiap kartu,
-// lalu hasilnya disalin ke <canvas> 2D milik kartu. Jadi hanya ada satu konteks WebGL tambahan.
-// Semua model dibuat procedural dari Kit/GEO/MODEL di scene.js, tidak butuh file aset baru.
-// - Hanya kartu yang terlihat di layar yang dianimasikan (IntersectionObserver), ±30 fps.
-// - Berhenti saat tab disembunyikan.
-// - prefers-reduced-motion: tiap diorama digambar sekali dalam pose diam.
-// - Canvas bersifat dekoratif (aria-hidden); arti fitur tetap disampaikan oleh judul & teks kartu.
+// Enam pulau diorama (procedural, dari Kit/GEO/MODEL di scene.js) melayang di atas lautan awan.
+// Panggungnya sticky; posisi scroll menerbangkan kamera dari pulau ke pulau, melewati awan,
+// sementara kartu teks tiap fitur muncul di sampingnya. Tidak butuh file aset baru.
+// - Render hanya saat bagian ini terlihat dan tab aktif; DPR dibatasi.
+// - prefers-reduced-motion: kamera melompat per fitur, pulau diam.
+// - Canvas dekoratif (aria-hidden); judul & teks fitur tetap teks biasa di DOM.
 
 const VG = (() => {
   const C = {
@@ -243,62 +242,107 @@ const VG = (() => {
   return { peta, qr, kobi, rute, info, paspor };
 })();
 
-function initFeatureVignettes(root = document) {
-  const cards = [...root.querySelectorAll('[data-vignette]')].filter(el => VG[el.dataset.vignette]);
-  if (!cards.length) return null;
+function initFeatureCinema(section) {
+  if (!section) return null;
+  const canvas = section.querySelector('.fc-canvas'), stage = section.querySelector('.fc-stage'), mist = section.querySelector('.fc-mist');
+  const steps = [...section.querySelectorAll('.fc-step')], cards = steps.map(s => s.querySelector('.fc-card')), dots = [...section.querySelectorAll('.fc-dots li')];
+  const keys = steps.slice(1).map(s => s.dataset.vg);
   let renderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'low-power' });
-  } catch { cards.forEach(c => c.classList.add('no3d')); return null; }
-  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.setClearColor(0x000000, 0); renderer.setPixelRatio(1);
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+  catch { section.classList.add('no3d'); return null; }
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.02;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const REDUCE = matchMedia('(prefers-reduced-motion: reduce)');
-  const items = cards.map(el => {
-    const v = VG[el.dataset.vignette]();
-    const scene = new THREE.Scene(); scene.add(v.root);
-    scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x8a7a55, 1.35));
-    const key = new THREE.DirectionalLight(0xffefd2, 2.3); key.position.set(2.5, 5, 3); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0005;
-    Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.5, far: 14 }); scene.add(key);
-    const cam = new THREE.PerspectiveCamera(28, 4 / 3, 0.1, 40);
-    const canvas = el.querySelector('canvas'), ctx = canvas.getContext('2d');
-    const it = { el, v, scene, cam, canvas, ctx, visible: false, w: 0, h: 0, drawn: false };
-    place(it); return it;
-  });
-  function place(it) {
-    const { v, cam } = it, [tx, ty, tz] = v.target, yaw = v.yaw || 0.6, pitch = v.pitch || 0.5;
-    // jarak minimum supaya pulau (r ≈ 1.3 + semak) tetap utuh walau kartunya sempit
-    const tanH = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect;
-    const d = Math.max(v.dist, 1.5 / tanH);
-    cam.position.set(tx + Math.sin(yaw) * Math.cos(pitch) * d, ty + Math.sin(pitch) * d, tz + Math.cos(yaw) * Math.cos(pitch) * d);
-    cam.lookAt(tx, ty, tz);
+  const scene = new THREE.Scene();
+  // langit gradasi + kabut supaya pulau jauh memudar
+  const skyC = document.createElement('canvas'); skyC.width = 4; skyC.height = 256; const skyTex = new THREE.CanvasTexture(skyC); skyTex.colorSpace = THREE.SRGBColorSpace; scene.background = skyTex;
+  scene.fog = new THREE.Fog(0xf6e6c4, 14, 46);
+  const SKY_TOP = new THREE.Color('#7ec8ec'), SKY_HOR = new THREE.Color('#f6e6c4');
+  const TINT = ['#7ec8ec', '#3e9b4f', '#1b8fa6', '#c27a00', '#ff6a2b', '#d9472d', '#8a58c2'].map(c => new THREE.Color(c));
+  const _top = new THREE.Color(), _hor = new THREE.Color(), _a = new THREE.Color(), _b = new THREE.Color();
+  let skyKey = '';
+  function paintSky(top, hor) {
+    const k = top.getHexString() + hor.getHexString(); if (k === skyKey) return; skyKey = k;
+    const g = skyC.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#' + top.getHexString()); gr.addColorStop(0.75, '#' + hor.getHexString()); gr.addColorStop(1, '#' + hor.getHexString());
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 256); skyTex.needsUpdate = true; scene.fog.color.copy(hor);
   }
-  const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
-  function size(it) {
-    const r = it.canvas.getBoundingClientRect(), w = Math.max(1, Math.round(r.width * DPR())), h = Math.max(1, Math.round(r.height * DPR()));
-    if (w !== it.w || h !== it.h) { it.w = it.canvas.width = w; it.h = it.canvas.height = h; it.cam.aspect = w / h; it.cam.updateProjectionMatrix(); place(it); it.drawn = false; }
+  scene.add(new THREE.HemisphereLight(0xeaf6ff, 0x8a7a55, 1.35));
+  const sun = new THREE.DirectionalLight(0xffefd2, 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004;
+  Object.assign(sun.shadow.camera, { left: -3.2, right: 3.2, top: 3.2, bottom: -3.2, near: 0.5, far: 20 }); scene.add(sun, sun.target);
+
+  // pulau-pulau, berjejer di sepanjang sumbu x dengan ketinggian & kedalaman berselang
+  const POS = [[0, 0, 0], [7.5, 0.7, -2.4], [15, -0.2, 0.2], [22.5, 0.6, -2.2], [30, 0, 0.3], [37.5, 0.5, -1.8]];
+  const isl = keys.map((k, i) => { const v = (VG[k] || VG.peta)(); v.root.position.set(...POS[i % POS.length]); scene.add(v.root); return v; });
+
+  // lautan awan di bawah + gumpalan awan di antara pulau yang dilewati kamera
+  const cloudMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0, emissive: 0xffffff, emissiveIntensity: 0.32, fog: true });
+  const puff = (k, x, y, z, s) => { const n = 3 + Math.floor(RAND() * 3); for (let j = 0; j < n; j++) k.add(GEO.ico1, RAND() < 0.7 ? 0xffffff : 0xeef3f8, x + rr(-0.9, 0.9) * s, y + rr(-0.15, 0.35) * s, z + rr(-0.5, 0.5) * s, rr(0, 3), rr(0, 3), 0, rr(0.55, 0.95) * s, rr(0.42, 0.7) * s, rr(0.5, 0.85) * s); };
+  const sea = withSeedC(77, () => { const k = new Kit(); for (let x = -16; x <= 54; x += 2.8) for (let z = -16; z <= 9; z += 3.1) if (RAND() < 0.8) puff(k, x + rr(-1, 1), -2.5 + rr(-0.35, 0.25), z + rr(-1, 1), rr(0.8, 1.3)); return k.mesh(cloudMat, false); });
+  sea.receiveShadow = false; scene.add(sea);
+  const mids = withSeedC(91, () => { const g = new THREE.Group(); for (let i = 0; i < POS.length - 1; i++) { const k = new Kit(); const mx = (POS[i][0] + POS[i + 1][0]) / 2; for (let j = 0; j < 3; j++) puff(k, mx + rr(-1.1, 1.1), rr(0.5, 1.5), rr(3.5, 6.5), rr(0.7, 1.0)); puff(k, mx + rr(-1, 1), rr(6.6, 7.4), rr(3, 5), rr(0.8, 1.1)); const m = k.mesh(cloudMat, false); m.receiveShadow = false; m.userData.ph = i * 1.7; g.add(m); } return g; });
+  scene.add(mids);
+  function withSeedC(seed, fn) { const saved = RAND; RAND = mulberry32(seed); try { return fn(); } finally { RAND = saved; } }
+
+  const cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 120);
+  // titik kamera per langkah: 0 = pembuka (semua pulau dari jauh), 1..6 = tiap fitur
+  const center = new THREE.Vector3(18.75, 0.3, -1);
+  function key(i, out) {
+    if (i === 0) { if (W / H < 0.9) { out.t.set(9.5, -0.6, -2.5); out.p.set(-2.5, 8.2, 13.5); } else { out.t.set(1.2, -0.3, -1.6); out.p.set(-10.5, 7.6, 11); } return out; }  // pembuka: deretan pulau menjauh ke kanan
+    const v = isl[i - 1], P = POS[(i - 1) % POS.length], yaw = v.yaw ?? 0.6, pitch = v.pitch ?? 0.5;
+    out.t.set(P[0] + v.target[0], P[1] + v.target[1], P[2] + v.target[2]);
+    const d = v.dist * distK; out.p.set(out.t.x + Math.sin(yaw) * Math.cos(pitch) * d, out.t.y + Math.sin(pitch) * d, out.t.z + Math.cos(yaw) * Math.cos(pitch) * d); return out;
+  }
+  let distK = 1, W = 1, H = 1;
+  function resize() {
+    const r = stage.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, W < 700 ? 1.5 : 1.6);
+    renderer.setPixelRatio(dpr); renderer.setSize(W, H, false);
+    const asp = W / H, portrait = asp < 0.9;
+    cam.aspect = asp; cam.fov = portrait ? 44 : 30;
+    // pulau digeser: ke kanan di layar lebar (kartu di kiri), ke atas di HP (kartu di bawah)
+    if (portrait) cam.setViewOffset(W, H, 0, H * 0.17, W, H); else cam.setViewOffset(W, H, -W * 0.19, 0, W, H);
+    const tanH = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * asp;
+    distK = portrait ? Math.max(1.05, 1.5 / tanH / 5) : Math.max(1.32, 1.9 / tanH / 5.2);
+    cam.updateProjectionMatrix(); dirty = true;
+  }
+  const A = { t: new THREE.Vector3(), p: new THREE.Vector3() }, B = { t: new THREE.Vector3(), p: new THREE.Vector3() };
+  const smooth = t => t * t * (3 - 2 * t), clamp01 = v => Math.max(0, Math.min(1, v));
+  let progress = 0, dirty = true, visible = false, raf = 0;
+  function readProgress() {
+    const r = section.getBoundingClientRect(), stepH = steps[0].offsetHeight || innerHeight;
+    progress = Math.min(steps.length - 1, Math.max(0, -r.top / stepH));
+    const still = REDUCE.matches;
+    cards.forEach((c, i) => { c.style.opacity = still ? '' : (1 - smooth(clamp01((Math.abs(progress - i) - 0.18) / 0.3))).toFixed(3); c.style.transform = still ? '' : `translateY(${((i - progress) * 26).toFixed(1)}px)`; });
+    const cur = Math.round(progress); dots.forEach((d, i) => d.classList.toggle('on', i === cur));
+  }
+  function place() {
+    const N = steps.length; let i = Math.floor(progress), u = progress - i; if (i >= N - 1) { i = N - 2; u = 1; }
+    u = REDUCE.matches ? (u < 0.5 ? 0 : 1) : smooth(clamp01((u - 0.1) / 0.8));
+    key(i, A); key(i + 1, B);
+    const t = A.t.clone().lerp(B.t, u), p = A.p.clone().lerp(B.p, u);
+    const arc = Math.sin(Math.PI * u) * (i === 0 ? 0 : 1); p.y += arc * 1.5; p.z += arc * 1.2;   // terbang melengkung lewat awan
+    cam.position.copy(p); cam.lookAt(t);
+    if (mist) mist.style.opacity = REDUCE.matches || i === 0 ? 0 : (Math.pow(Math.sin(Math.PI * u), 2) * 0.7).toFixed(3);
+    sun.position.set(t.x + 3, t.y + 7, t.z + 4.5); sun.target.position.copy(t);
+    _top.copy(SKY_TOP).lerp(_a.copy(TINT[Math.min(TINT.length - 1, Math.round(progress))]), 0.1);
+    _hor.copy(SKY_HOR).lerp(_b.copy(TINT[Math.min(TINT.length - 1, Math.round(progress))]), 0.08);
+    paintSky(_top, _hor);
   }
   const t0 = performance.now();
-  function draw(it, t, still) {
-    size(it); it.v.tick(t, still, it.cam);
-    const rs = renderer.getSize(new THREE.Vector2()); if (rs.x !== it.w || rs.y !== it.h) renderer.setSize(it.w, it.h, false);
-    renderer.render(it.scene, it.cam);
-    it.ctx.clearRect(0, 0, it.w, it.h); it.ctx.drawImage(renderer.domElement, 0, 0, it.w, it.h); it.drawn = true;
+  function frame(now) {
+    raf = 0; if (!visible || document.hidden) return;
+    raf = requestAnimationFrame(frame);
+    const still = REDUCE.matches; if (still && !dirty) return;
+    const t = (now - t0) / 1000; readProgress(); place();
+    isl.forEach(v => v.tick(t, still, cam));
+    mids.children.forEach(m => { m.position.y = still ? 0 : Math.sin(t * 0.4 + m.userData.ph) * 0.15; m.position.x = still ? 0 : Math.sin(t * 0.15 + m.userData.ph) * 0.4; });
+    renderer.render(scene, cam); dirty = false;
   }
-  let raf = 0, last = 0;
-  function loop(now) {
-    raf = 0; if (document.hidden) return;
-    const vis = items.filter(i => i.visible); if (!vis.length) return;
-    if (REDUCE.matches) { vis.forEach(i => { if (!i.drawn) draw(i, 0, true); }); return; }
-    raf = requestAnimationFrame(loop);
-    if (now - last < 1000 / 31) return; last = now;
-    const t = (now - t0) / 1000; vis.forEach(i => draw(i, t, false));
-  }
-  const kick = () => { if (!raf) raf = requestAnimationFrame(loop); };
-  const io = new IntersectionObserver(es => { es.forEach(e => { const it = items.find(i => i.el === e.target); if (it) it.visible = e.isIntersecting; }); kick(); }, { rootMargin: '120px 0px' });
-  items.forEach(i => io.observe(i.el));
-  new ResizeObserver(() => { items.forEach(i => { i.drawn = false; }); kick(); }).observe(cards[0].closest('section') || document.body);
-  document.addEventListener('visibilitychange', kick);
-  REDUCE.addEventListener?.('change', () => { items.forEach(i => { i.drawn = false; }); kick(); });
-  cards.forEach(c => c.classList.add('has3d'));
-  return { renderer, items };
+  const kick = () => { dirty = true; if (!raf && visible) raf = requestAnimationFrame(frame); };
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; kick(); }, { rootMargin: '100px 0px' }).observe(section);
+  addEventListener('scroll', () => { readProgress(); kick(); }, { passive: true });
+  new ResizeObserver(resize).observe(stage); resize();
+  document.addEventListener('visibilitychange', kick); REDUCE.addEventListener?.('change', kick);
+  readProgress(); section.classList.add('has3d');
+  return { renderer, scene, cam };
 }
