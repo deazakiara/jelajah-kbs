@@ -19,8 +19,11 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/favicon|fonts\.g/.test(m.text())) errors.push(m.text()); });
 await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ body: '', contentType: 'text/css' }));
+// config.js dipasok tes (cocok juga untuk config.js?v=hash), supaya hasil tes tidak bergantung pada jelajah.config.json lokal.
+await page.route(/\/config\.js(\?|$)/, r => r.fulfill({ contentType: 'text/javascript', body: MOCK
+  ? 'window.JELAJAH_CONFIG = { supabaseUrl: "https://mock.supabase.co", supabaseAnonKey: "anon-mock", destination: "kbs", showDemoAccounts: true };'
+  : 'window.JELAJAH_CONFIG = { destination: "kbs", showDemoAccounts: true };' }));
 if (MOCK) {
-  await page.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.JELAJAH_CONFIG = { supabaseUrl: "https://mock.supabase.co", supabaseAnonKey: "anon-mock", destination: "kbs", showDemoAccounts: true };' }));
   await page.route('**/vendor/supabase/supabase.js', r => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(new URL('./mock-supabase.js', import.meta.url), 'utf8') }));
 }
 let pass = 0, fail = 0;
