@@ -804,4 +804,4 @@ function boot() {
   window.__jelajah = { S, st, go, BE };
 }
 BE.ready(boot);
-initFeatureCinema($('#fitur'));
+initFeatureVignettes($('#v-landing'));
