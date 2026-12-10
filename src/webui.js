@@ -58,12 +58,13 @@ const S = createScene($('#scene'), {
 });
 const park = document.createElement('div'); park.style.cssText = 'position:fixed;left:-9999px;top:0;width:400px;height:300px;'; document.body.append(park);
 const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)');
-let heroOnScreen = true;
-function mountMap(slot, { hero = false } = {}) {
-  (slot || park).prepend(mapwrap); mapwrap.classList.toggle('hero-mode', hero); S.pause(!slot || (hero && !heroOnScreen)); S.setInteractive(!hero); S.setAutoRotate(hero && !REDUCED_MOTION.matches);
+let heroOnScreen = true, mapIn = 'hero';
+function mountMap(slot, { hero = false, journey = false } = {}) {
+  (slot || park).prepend(mapwrap); mapwrap.classList.toggle('hero-mode', hero || journey); mapwrap.classList.toggle('journey-mode', journey);
+  S.pause(!slot || (hero && !heroOnScreen)); S.setInteractive(!hero && !journey); S.setAutoRotate(hero && !REDUCED_MOTION.matches);
 }
 // Peta di hero berhenti dirender saat sudah di-scroll lewat (hemat baterai), lanjut lagi saat terlihat.
-new IntersectionObserver(([e]) => { heroOnScreen = e.isIntersecting; if (currentView === 'landing') S.pause(!heroOnScreen); }).observe($('#slot-hero'));
+new IntersectionObserver(([e]) => { heroOnScreen = e.isIntersecting; if (currentView === 'landing' && mapIn === 'hero') S.pause(!heroOnScreen); }).observe($('#slot-hero'));
 REDUCED_MOTION.addEventListener?.('change', () => { if (currentView === 'landing') S.setAutoRotate(!REDUCED_MOTION.matches); });
 
 // pins
@@ -103,6 +104,7 @@ function setUserLoc(q) { st.user = q; dcache = null; if (q) { S.setUser(q.pos); 
 // ---------- views ----------
 const VIEWS = ['landing', 'auth', 'app', 'admin'];
 function go(v, opts = {}) {
+  if (mapIn === 'journey') { mapIn = 'hero'; S.setNightLevel(st.night ? 1 : 0); }
   currentView = v; document.body.dataset.view = v;
   VIEWS.forEach(n => { $('#v-' + n).hidden = n !== v; });
   $('#acct-menu').hidden = true; $('#results').hidden = true;
@@ -751,6 +753,44 @@ function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.c
 function postBridge(type, payload) { try { if (window.Jelajah && window.Jelajah.postMessage) window.Jelajah.postMessage(JSON.stringify({ type, ...payload })); } catch { } }
 // restore closures in the 3D scene
 st.closedZones.forEach(id => ZMAP[id] && S.setZoneClosed(id, true)); st.closedEdges.forEach(id => S.setEdgeClosed(id, true));
+
+// ---------- perjalanan satu hari (cerita scroll di landing) ----------
+// Peta 3D yang sama dengan hero dipindah ke panggung sticky saat bagian ini ada di tengah layar.
+// Posisi scroll menggerakkan kamera antar bab dan mengubah langit dari pagi ke malam.
+// prefers-reduced-motion: kamera melompat per bab (tanpa scrub), teks tidak memudar.
+const JOURNEY = [
+  { at: [2, 4], dist: 150, polar: 0.78, az: 0.55, night: 0, min: 8 * 60 },            // pembuka: seluruh KBS
+  { at: [23.5, -7.5], dist: 40, polar: 0.95, az: 1.05, night: 0, min: 8 * 60 },        // Pintu Utama
+  { at: [8, -6], dist: 34, polar: 0.9, az: 0.45, night: 0.04, min: 9 * 60 + 30 },      // Kompleks Komodo
+  { at: [-10, 17], dist: 40, polar: 0.85, az: -0.25, night: 0.1, min: 11 * 60 },       // Sabana Afrika
+  { at: [-17, -13], dist: 46, polar: 0.88, az: -0.95, night: 0.3, min: 14 * 60 + 30 },  // Pulau Bekantan
+  { at: [2, 4], dist: 132, polar: 0.8, az: -1.7, night: 1, min: 18 * 60 },             // malam, sampai jumpa
+];
+const jSec = $('#perjalanan'), jSlot = $('#slot-journey'), jCards = [...jSec.querySelectorAll('.j-card')], jRail = [...jSec.querySelectorAll('.j-rail li')];
+const jSmooth = t => t * t * (3 - 2 * t), jClamp = v => Math.max(0, Math.min(1, v));
+let jRaf = 0, jLastP = -1;
+function journeyFrame() {
+  jRaf = 0; if (currentView !== 'landing') return;
+  const r = jSec.getBoundingClientRect(), vh = innerHeight, still = REDUCED_MOTION.matches;
+  const inside = r.top < vh * 0.55 && r.bottom > vh * 0.45;
+  if (inside && mapIn !== 'journey') { mapIn = 'journey'; mountMap(jSlot, { journey: true }); jLastP = -1; }
+  else if (!inside && mapIn === 'journey') { mapIn = 'hero'; mountMap($('#slot-hero'), { hero: true }); S.setNightLevel(0); S.overview(0.01); }
+  const N = JOURNEY.length, p = Math.min(N - 1, Math.max(0, -r.top / vh));
+  jCards.forEach((c, i) => { c.style.opacity = still ? '' : (1 - jSmooth(jClamp((Math.abs(p - i) - 0.16) / 0.3))).toFixed(3); });
+  jRail.forEach((li, k) => li.classList.toggle('on', k === Math.round(p)));
+  if (mapIn !== 'journey' || Math.abs(p - jLastP) < 0.0005) return;
+  jLastP = p;
+  let i = Math.floor(p), u = p - i; if (i >= N - 1) { i = N - 2; u = 1; }
+  u = still ? (u < 0.5 ? 0 : 1) : jSmooth(jClamp((u - 0.12) / 0.76));
+  const A = JOURNEY[i], B = JOURNEY[i + 1], L = (a, b) => a + (b - a) * u;
+  S.setView([L(A.at[0], B.at[0]), L(A.at[1], B.at[1])], Math.exp(L(Math.log(A.dist), Math.log(B.dist))), L(A.polar, B.polar), L(A.az, B.az));
+  S.setNightLevel(L(A.night, B.night));
+  const m = Math.round(L(A.min, B.min) / 5) * 5;
+  $('#j-time').textContent = String(Math.floor(m / 60)).padStart(2, '0') + '.' + String(m % 60).padStart(2, '0');
+  $('#j-phase').textContent = m < 11 * 60 ? 'pagi' : m < 15 * 60 ? 'siang' : m < 17 * 60 + 30 ? 'sore' : 'malam';
+}
+const jKick = () => { if (!jRaf) jRaf = requestAnimationFrame(journeyFrame); };
+addEventListener('scroll', jKick, { passive: true }); addEventListener('resize', jKick);
 
 // ---------- boot ----------
 function boot() {

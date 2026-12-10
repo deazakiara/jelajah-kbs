@@ -496,6 +496,8 @@ function createScene(container, cb = {}) {
   const skyTex = new THREE.CanvasTexture(skyCanvas); skyTex.colorSpace = THREE.SRGBColorSpace; scene.background = skyTex;
   const DAY = { top: new THREE.Color('#7ec8ec'), hor: new THREE.Color('#f6e6c4'), fog: new THREE.Color('#e8e7cf'), hemiS: new THREE.Color('#d8f0ff'), hemiG: new THREE.Color('#7d9b52'), hemiI: 1.15, sun: new THREE.Color('#ffe7c0'), sunI: 2.5, exp: 1.05 };
   const NIGHT = { top: new THREE.Color('#070d24'), hor: new THREE.Color('#2a3570'), fog: new THREE.Color('#1a2148'), hemiS: new THREE.Color('#7d93e6'), hemiG: new THREE.Color('#1f2f3a'), hemiI: 0.62, sun: new THREE.Color('#b3c4ff'), sunI: 0.75, exp: 1.3 };
+  // senja: titik tengah antara siang dan malam (dipakai transisi siang→malam dan cerita scroll di landing)
+  const DUSK = { top: new THREE.Color('#3f4f9a'), hor: new THREE.Color('#ff8c4a'), fog: new THREE.Color('#e0956a'), hemiS: new THREE.Color('#ffc38f'), hemiG: new THREE.Color('#6b5a3a'), hemiI: 1.0, sun: new THREE.Color('#ff8a3d'), sunI: 2.2, exp: 1.12 };
   scene.fog = new THREE.Fog(DAY.fog.clone(), 230, 520);
   function paintSky(top, hor) { const g = skyCanvas.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#' + top.getHexString()); gr.addColorStop(1, '#' + hor.getHexString()); g.fillStyle = gr; g.fillRect(0, 0, 4, 256); skyTex.needsUpdate = true; }
   paintSky(DAY.top, DAY.hor);
@@ -1024,13 +1026,16 @@ function createScene(container, cb = {}) {
   function setNight(on) { nightTarget = on ? 1 : 0; }
   const tmpC = new THREE.Color(), tmpC2 = new THREE.Color();
   function applyNight(k) {
-    hemi.color.copy(DAY.hemiS).lerp(NIGHT.hemiS, k); hemi.groundColor.copy(DAY.hemiG).lerp(NIGHT.hemiG, k); hemi.intensity = DAY.hemiI + (NIGHT.hemiI - DAY.hemiI) * k;
-    sun.color.copy(DAY.sun).lerp(NIGHT.sun, k); sun.intensity = DAY.sunI + (NIGHT.sunI - DAY.sunI) * k;
-    sun.position.set(-48 + 120 * k, 95, 55 - 40 * k);
-    scene.fog.color.copy(DAY.fog).lerp(NIGHT.fog, k); paintSky(tmpC.copy(DAY.top).lerp(NIGHT.top, k), tmpC2.copy(DAY.hor).lerp(NIGHT.hor, k));
-    renderer.toneMappingExposure = DAY.exp + (NIGHT.exp - DAY.exp) * k;
+    // dua tahap: siang → senja (k 0..0.5) → malam (k 0.5..1)
+    const a = k <= 0.5 ? DAY : DUSK, b = k <= 0.5 ? DUSK : NIGHT, u = k <= 0.5 ? k / 0.5 : (k - 0.5) / 0.5;
+    hemi.color.copy(a.hemiS).lerp(b.hemiS, u); hemi.groundColor.copy(a.hemiG).lerp(b.hemiG, u); hemi.intensity = a.hemiI + (b.hemiI - a.hemiI) * u;
+    sun.color.copy(a.sun).lerp(b.sun, u); sun.intensity = a.sunI + (b.sunI - a.sunI) * u;
+    sun.position.set(-48 + 120 * k, k <= 0.5 ? 95 - 60 * u : 35 + 60 * u, 55 - 40 * k);
+    scene.fog.color.copy(a.fog).lerp(b.fog, u); paintSky(tmpC.copy(a.top).lerp(b.top, u), tmpC2.copy(a.hor).lerp(b.hor, u));
+    renderer.toneMappingExposure = a.exp + (b.exp - a.exp) * u;
+    const late = Math.max(0, (k - 0.45) / 0.55);
     WINMAT.emissiveIntensity = k * 2.4; NEONMAT.emissiveIntensity = 0.6 + k * 3.0;
-    lampGlow.material.opacity = k * 0.95; fireflies.material.opacity = k; stars.material.opacity = k * 0.9; moon.material.opacity = k;
+    lampGlow.material.opacity = Math.min(1, k * 1.3) * 0.95; fireflies.material.opacity = late; stars.material.opacity = late * 0.9; moon.material.opacity = Math.min(1, late * 1.4);
     WATER_UNIFORMS.uNight.value = k; 
   }
 
@@ -1084,6 +1089,10 @@ function createScene(container, cb = {}) {
     setEdgeClosed(edgeId, closed) { const key = 'edge:' + edgeId; if (closedSigns[key]) { closedSigns[key].forEach(b => scene.remove(b)); delete closedSigns[key]; } if (closed) { closedEdges.add(edgeId); const list = []; for (const e of EDGES) if (e.f.id === edgeId) { const a = NODES[e.a], b = NODES[e.b]; const ang = Math.atan2(b[1] - a[1], b[0] - a[0]); const p = [a[0] + (b[0] - a[0]) * 0.3, a[1] + (b[1] - a[1]) * 0.3]; const m = barrier(p[0], p[1], -ang + Math.PI / 2); scene.add(m); list.push(m); } closedSigns[key] = list; } else closedEdges.delete(edgeId); },
     distance() { return camera.position.distanceTo(controls.target); },
     pause(on) { paused = !!on; },
+    // langsung set tingkat siang/malam (0 = siang, 0.5 = senja, 1 = malam) tanpa animasi
+    setNightLevel(k) { nightT = nightTarget = Math.max(0, Math.min(1, k)); applyNight(nightT); },
+    // langsung tempatkan kamera (tanpa animasi), dipakai cerita scroll
+    setView(target, dist, polar, azimuth) { fly = null; const tgt = new THREE.Vector3(target[0], 0.6, target[1]); camera.position.setFromSpherical(new THREE.Spherical(dist, Math.max(polar, 0.001), azimuth)).add(tgt); controls.target.copy(tgt); },
     setAutoRotate(on) { controls.autoRotate = !!on; controls.autoRotateSpeed = 0.45; },
     setInteractive(on) { controls.enabled = !!on; renderer.domElement.style.pointerEvents = on ? 'auto' : 'none'; renderer.domElement.style.touchAction = on ? 'none' : 'auto'; },
     zoom(f) { const off = new THREE.Vector3().subVectors(camera.position, controls.target); const d = Math.min(controls.maxDistance, Math.max(controls.minDistance, off.length() * f)); flyTo([controls.target.x, controls.target.z], d, undefined, undefined, 0.35); },

@@ -115,6 +115,36 @@ p { margin: 0; }
 .stats div:first-child { border-left: 0; padding-left: 0; }
 .stats b { display: block; font-family: var(--font-display); font-size: 30px; font-weight: 800; color: var(--primary-ink); font-variant-numeric: tabular-nums; line-height: 1.1; }
 .stats span { color: var(--ink-3); font-size: 13.5px; font-weight: 600; }
+/* ---------- perjalanan satu hari: cerita scroll di atas peta 3D ---------- */
+.journey { position: relative; margin-bottom: 56px; background: #0c1a12; }
+.j-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: linear-gradient(#7ec8ec, #f6e6c4); }
+.j-stage .slot { position: absolute; inset: 0; }
+.j-shade { position: absolute; inset: 0; z-index: 3; pointer-events: none; background: linear-gradient(90deg, rgba(8, 20, 14, .6) 0%, rgba(8, 20, 14, .26) 40%, rgba(8, 20, 14, 0) 64%), linear-gradient(0deg, rgba(8, 20, 14, .5) 0%, rgba(8, 20, 14, 0) 42%); }
+.j-clock { position: absolute; right: max(var(--gx-r), calc((100vw - 1200px) / 2 + 16px)); top: calc(var(--nav-h) + 24px); z-index: 4; color: #fff; text-align: right; font-family: var(--font-display); font-size: clamp(44px, 6vw, 88px); line-height: .9; font-variant-numeric: tabular-nums; text-shadow: 0 2px 22px rgba(0, 0, 0, .35); }
+.j-clock small { display: block; margin-top: 10px; font: 800 13px var(--font-body); letter-spacing: .14em; text-transform: uppercase; opacity: .9; }
+.j-rail { position: absolute; right: max(var(--gx-r), calc((100vw - 1200px) / 2 + 16px)); bottom: 36px; z-index: 4; list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; justify-items: end; }
+.j-rail li { display: flex; align-items: center; gap: 12px; color: rgba(255, 255, 255, .75); font-size: 13px; font-weight: 700; }
+.j-rail li::after { content: ""; width: 22px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .5); transition: width .3s, background-color .3s; }
+.j-rail li span { opacity: 0; transform: translateX(6px); transition: opacity .3s, transform .3s; }
+.j-rail li.on { color: #fff; }
+.j-rail li.on::after { width: 44px; background: var(--mango); }
+.j-rail li.on span { opacity: 1; transform: none; }
+.j-steps { position: relative; z-index: 5; margin-top: -100vh; margin-top: -100svh; }
+.j-step { height: 100vh; height: 100svh; box-sizing: border-box; display: flex; align-items: flex-end; padding: 0 max(var(--gx-l), calc((100vw - 1200px) / 2 + 16px)) 13vh; pointer-events: none; }
+.j-card { max-width: 540px; color: #fff; pointer-events: auto; will-change: opacity, transform; }
+.j-card h3 { font-size: clamp(30px, 3.6vw, 52px); line-height: 1.02; font-weight: 800; color: #fff; text-shadow: 0 2px 24px rgba(0, 0, 0, .35); }
+.j-card p { margin: 14px 0 0; max-width: 44ch; font-size: 17px; color: rgba(255, 255, 255, .92); text-shadow: 0 1px 12px rgba(0, 0, 0, .45); }
+.j-card .j-eyebrow { margin: 0 0 12px; font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--mango); }
+.j-giant { font-size: clamp(64px, 11vw, 168px); line-height: .86; font-weight: 800; color: #fff; text-shadow: 0 4px 40px rgba(0, 0, 0, .3); }
+.j-card .btn { margin-top: 22px; }
+.j-card .btn.primary { background: var(--mango); color: var(--on-mango); }
+@media (max-width: 700px) {
+  .j-rail { display: none; }
+  .j-shade { background: linear-gradient(0deg, rgba(8, 20, 14, .78) 0%, rgba(8, 20, 14, .35) 45%, rgba(8, 20, 14, 0) 70%); }
+  .j-step { padding-bottom: 9vh; }
+  .j-card p { font-size: 16px; }
+  .j-clock { top: calc(var(--nav-h) + 16px); }
+}
 .features { padding-block: 24px 88px; }
 #fitur, #cara { scroll-margin-top: calc(var(--nav-h) + 16px); }
 .f-head { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px 56px; align-items: end; margin-bottom: 36px; }
