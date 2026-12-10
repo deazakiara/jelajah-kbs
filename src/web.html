@@ -42,13 +42,31 @@
         <h2>Apa saja yang ada di Jelajah KBS</h2>
         <p>Kami mulai dari keluhan pengunjung yang paling sering: fasilitas susah dicari dan bingung mau ke mana dulu.</p>
       </div>
-      <ul class="f-list">
-        <li><span class="sign" style="--c:var(--leaf)"><svg class="ico"><use href="#i-cube"/></svg></span><div><h3>Peta 3D diorama</h3><p>33 zona, 28 fasilitas, dan satwa yang bergerak. Bisa diputar seperti miniatur, atau dilihat 2D dari atas seperti peta biasa.</p><span class="snip">Kompleks Komodo · 8 kandang</span></div></li>
-        <li><span class="sign" style="--c:var(--water)"><svg class="ico"><use href="#i-qr"/></svg></span><div><h3>Scan QR, posisimu langsung ketemu</h3><p>Setiap papan QR menyimpan lokasinya. Begitu dipindai, peta langsung tahu kamu di mana, tanpa GPS.</p><span class="snip">Kamu di Gerbang Utama</span></div></li>
-        <li><span class="sign" style="--c:var(--mango-deep)"><svg class="ico"><use href="#i-chat"/></svg></span><div><h3>Kobi, pemandu AI</h3><p>Tanya pakai bahasa sehari-hari: "toilet terdekat?", "jam feeding jerapah?". Jawaban diambil dari data destinasi, lengkap dengan tombol rute.</p><span class="snip">"Toilet terdekat 1 menit jalan kaki."</span></div></li>
-        <li><span class="sign" style="--c:#ff6a2b"><svg class="ico"><use href="#i-route"/></svg></span><div><h3>Rute & rencana kunjungan</h3><p>Susun kunjungan 1 sampai 5 jam sesuai minat. Ada opsi ramah kursi roda dan stroller yang menghindari tangga.</p><span class="snip">2 jam · 7 zona · 810 m</span></div></li>
-        <li><span class="sign" style="--c:var(--coral)"><svg class="ico"><use href="#i-megaphone"/></svg></span><div><h3>Info langsung dari pengelola</h3><p>Wahana tutup atau jalur diperbaiki? Peta dan rute pengunjung ikut berubah saat itu juga.</p><span class="snip">Jembatan Cinta ditutup · rute +60 m</span></div></li>
-        <li><span class="sign" style="--c:var(--plum)"><svg class="ico"><use href="#i-stamp"/></svg></span><div><h3>Paspor satwa</h3><p>Tandai satwa yang sudah kamu lihat. Anak-anak senang mengumpulkan semuanya, dari komodo sampai jalak bali.</p><span class="snip">12 dari 48 satwa</span></div></li>
+      <ul class="f-grid">
+        <li class="fcard" style="--c:var(--leaf)">
+          <div class="fv" data-vignette="peta"><canvas aria-hidden="true"></canvas><span class="sign fv-fallback" aria-hidden="true"><svg class="ico"><use href="#i-cube"/></svg></span></div>
+          <div class="fbody"><h3><span class="sign" aria-hidden="true"><svg class="ico"><use href="#i-cube"/></svg></span>Peta 3D diorama</h3><p>33 zona, 28 fasilitas, dan satwa yang bergerak. Bisa diputar seperti miniatur, atau dilihat 2D dari atas seperti peta biasa.</p><span class="snip">Kompleks Komodo · 8 kandang</span></div>
+        </li>
+        <li class="fcard" style="--c:var(--water)">
+          <div class="fv" data-vignette="qr"><canvas aria-hidden="true"></canvas><span class="sign fv-fallback" aria-hidden="true"><svg class="ico"><use href="#i-qr"/></svg></span></div>
+          <div class="fbody"><h3><span class="sign" aria-hidden="true"><svg class="ico"><use href="#i-qr"/></svg></span>Scan QR, posisimu langsung ketemu</h3><p>Setiap papan QR menyimpan lokasinya. Begitu dipindai, peta langsung tahu kamu di mana, tanpa GPS.</p><span class="snip">Kamu di Gerbang Utama</span></div>
+        </li>
+        <li class="fcard" style="--c:var(--mango-deep)">
+          <div class="fv" data-vignette="kobi"><canvas aria-hidden="true"></canvas><span class="sign fv-fallback" aria-hidden="true"><svg class="ico"><use href="#i-chat"/></svg></span></div>
+          <div class="fbody"><h3><span class="sign" aria-hidden="true"><svg class="ico"><use href="#i-chat"/></svg></span>Kobi, pemandu AI</h3><p>Tanya pakai bahasa sehari-hari: "toilet terdekat?", "jam feeding jerapah?". Jawaban diambil dari data destinasi, lengkap dengan tombol rute.</p><span class="snip">"Toilet terdekat 1 menit jalan kaki."</span></div>
+        </li>
+        <li class="fcard" style="--c:#ff6a2b">
+          <div class="fv" data-vignette="rute"><canvas aria-hidden="true"></canvas><span class="sign fv-fallback" aria-hidden="true"><svg class="ico"><use href="#i-route"/></svg></span></div>
+          <div class="fbody"><h3><span class="sign" aria-hidden="true"><svg class="ico"><use href="#i-route"/></svg></span>Rute & rencana kunjungan</h3><p>Susun kunjungan 1 sampai 5 jam sesuai minat. Ada opsi ramah kursi roda dan stroller yang menghindari tangga.</p><span class="snip">2 jam · 7 zona · 810 m</span></div>
+        </li>
+        <li class="fcard" style="--c:var(--coral)">
+          <div class="fv" data-vignette="info"><canvas aria-hidden="true"></canvas><span class="sign fv-fallback" aria-hidden="true"><svg class="ico"><use href="#i-megaphone"/></svg></span></div>
+          <div class="fbody"><h3><span class="sign" aria-hidden="true"><svg class="ico"><use href="#i-megaphone"/></svg></span>Info langsung dari pengelola</h3><p>Wahana tutup atau jalur diperbaiki? Peta dan rute pengunjung ikut berubah saat itu juga.</p><span class="snip">Jembatan Cinta ditutup · rute +60 m</span></div>
+        </li>
+        <li class="fcard" style="--c:var(--plum)">
+          <div class="fv" data-vignette="paspor"><canvas aria-hidden="true"></canvas><span class="sign fv-fallback" aria-hidden="true"><svg class="ico"><use href="#i-stamp"/></svg></span></div>
+          <div class="fbody"><h3><span class="sign" aria-hidden="true"><svg class="ico"><use href="#i-stamp"/></svg></span>Paspor satwa</h3><p>Tandai satwa yang sudah kamu lihat. Anak-anak senang mengumpulkan semuanya, dari komodo sampai jalak bali.</p><span class="snip">12 dari 48 satwa</span></div>
+        </li>
       </ul>
     </section>
 

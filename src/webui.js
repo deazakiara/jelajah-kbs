@@ -57,9 +57,14 @@ const S = createScene($('#scene'), {
   onInteract: () => { $('#results').hidden = true; },
 });
 const park = document.createElement('div'); park.style.cssText = 'position:fixed;left:-9999px;top:0;width:400px;height:300px;'; document.body.append(park);
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)');
+let heroOnScreen = true;
 function mountMap(slot, { hero = false } = {}) {
-  (slot || park).prepend(mapwrap); mapwrap.classList.toggle('hero-mode', hero); S.pause(!slot); S.setInteractive(!hero); S.setAutoRotate(hero);
+  (slot || park).prepend(mapwrap); mapwrap.classList.toggle('hero-mode', hero); S.pause(!slot || (hero && !heroOnScreen)); S.setInteractive(!hero); S.setAutoRotate(hero && !REDUCED_MOTION.matches);
 }
+// Peta di hero berhenti dirender saat sudah di-scroll lewat (hemat baterai), lanjut lagi saat terlihat.
+new IntersectionObserver(([e]) => { heroOnScreen = e.isIntersecting; if (currentView === 'landing') S.pause(!heroOnScreen); }).observe($('#slot-hero'));
+REDUCED_MOTION.addEventListener?.('change', () => { if (currentView === 'landing') S.setAutoRotate(!REDUCED_MOTION.matches); });
 
 // pins
 const pinEls = {};
@@ -759,3 +764,4 @@ function boot() {
   window.__jelajah = { S, st, go, BE };
 }
 BE.ready(boot);
+initFeatureVignettes($('#v-landing'));
