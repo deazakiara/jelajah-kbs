@@ -4,6 +4,7 @@
 // Tanpa konfigurasi, website berjalan dalam mode demo (data di browser).
 import fs from 'fs';
 import path from 'path';
+import { fontsCss } from './tools/fonts.mjs';
 const ARGS = process.argv.slice(2);
 const FORCE_HTTPS = ARGS.includes('--https');
 const r = f => fs.readFileSync('src/' + f, 'utf8');
@@ -32,6 +33,10 @@ fs.writeFileSync(OUT + '/config.js', `// Dibuat oleh deploy.mjs. Nilai di sini m
 // supaya pengunjung lama langsung memakai konfigurasi baru setiap kali berubah.
 const CFG_V = (await import('crypto')).createHash('sha256').update(fs.readFileSync(OUT + '/config.js')).digest('hex').slice(0, 10);
 console.log(CFG.supabaseUrl ? 'Supabase: ' + CFG.supabaseUrl + ' (destinasi ' + CFG.destination + ')' : 'Supabase belum diisi → website berjalan dalam MODE DEMO');
+// fonts.css: font self-hosted (data URI). Diberi ?v=<hash> seperti config.js karena Nginx menyimpan .css di cache lama.
+fs.writeFileSync(OUT + '/fonts.css', fontsCss());
+const FONTS_V = (await import('crypto')).createHash('sha256').update(fs.readFileSync(OUT + '/fonts.css')).digest('hex').slice(0, 10);
+mk('fonts'); for (const f of fs.readdirSync('src/fonts').filter(f => f.startsWith('LICENSE'))) fs.copyFileSync('src/fonts/' + f, OUT + '/fonts/' + f);
 const MODELS = 'assets/models';
 for (const f of fs.readdirSync(MODELS).filter(f => f.endsWith('.glb'))) fs.copyFileSync(MODELS + '/' + f, OUT + '/models/' + f);
 fs.copyFileSync('kbs_data.json', OUT + '/data/kbs_data.json');
@@ -54,6 +59,7 @@ function page({ head, css, body, ui, prefix, title, desc, url, extraHead = '' })
 <meta property="og:type" content="website">
 <meta property="og:url" content="${url}">
 <link rel="modulepreload" href="${prefix}vendor/three/build/three.module.min.js">
+<link rel="stylesheet" href="${prefix}fonts.css?v=${FONTS_V}">
 ${extraHead}
 ${reset}
 ${head.replace(/<meta name="claude:viewport-fit-sides"[^>]*>\n?/, '')}<style>

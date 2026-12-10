@@ -150,11 +150,17 @@ function glowPoints(positions, color, size, opacity = 0) {
 }
 
 // ---------- canvas text texture ----------
-function textTexture(text, { w = 512, h = 96, bg = '#1f5a3a', fg = '#ffd25a', font = '800 54px "Bricolage Grotesque", system-ui, sans-serif', border } = {}) {
+function textTexture(text, { w = 512, h = 96, bg = '#1f5a3a', fg = '#ffd25a', font = '800 54px "Peace Sans", system-ui, sans-serif', border } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
-  g.fillStyle = bg; g.fillRect(0, 0, w, h); if (border) { g.strokeStyle = border; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); }
-  g.fillStyle = fg; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 3);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const paint = () => {
+    g.fillStyle = bg; g.fillRect(0, 0, w, h); if (border) { g.strokeStyle = border; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12); }
+    g.fillStyle = fg; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 3);
+  };
+  paint();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  // Font web (Peace Sans) mungkin belum termuat saat papan nama digambar: gambar ulang setelah font siap.
+  if (document.fonts && !document.fonts.check(font)) document.fonts.load(font).then(() => { paint(); t.needsUpdate = true; }).catch(() => {});
+  return t;
 }
 function qrTexture(seed) {
   const r = mulberry32(seed), n = 21, s = 6, c = document.createElement('canvas'); c.width = c.height = n * s + 12; const g = c.getContext('2d');
@@ -573,7 +579,7 @@ function createScene(container, cb = {}) {
   {
     const x = 45, z = 48.2; WORLD.box(0xe9eef0, x, 1.2, z, 13, 2.4, 5.2); WORLD.box(0x2f8f8f, x, 2.6, z, 14, 0.35, 6.0); WORLD.box(0xf0b84a, x - 6, 3.4, z, 1.2, 1.4, 1.2);
     WIN.add(GEO.box, 0, x, 1.3, z, 0, 0, 0, 13.05, 0.6, 4.2);
-    const tt = textTexture('TERMINAL JOYOBOYO', { w: 512, h: 72, bg: '#2f8f8f', fg: '#ffffff', font: '800 40px "Bricolage Grotesque", system-ui, sans-serif' });
+    const tt = textTexture('TERMINAL JOYOBOYO', { w: 512, h: 72, bg: '#2f8f8f', fg: '#ffffff', font: '800 40px "Peace Sans", system-ui, sans-serif' });
     const sp = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.25), new THREE.MeshBasicMaterial({ map: tt })); sp.position.set(x, 3.3, z - 3.02); sp.rotation.y = Math.PI; scene.add(sp);
     const sp2 = sp.clone(); sp2.rotation.y = 0; sp2.position.z = z - 3.04; scene.add(sp2);
   }
@@ -690,7 +696,7 @@ function createScene(container, cb = {}) {
       const k = WORLD; const dir = [7 / 7.28, -2 / 7.28]; const [gx, gz] = [23.5, -7.6]; const ang = -Math.atan2(dir[1], dir[0]);
       for (const s of [-1, 1]) { const px = gx + dir[0] * 2.5 * s, pz = gz + dir[1] * 2.5 * s; k.add(GEO.box, 0xf2eadb, px, GROUND + 1.5, pz, 0, ang, 0, 0.9, 3, 0.9); k.add(GEO.box, 0x2e7b55, px, GROUND + 3.1, pz, 0, ang, 0, 1.1, 0.25, 1.1); k.add(GEO.cone4, 0xf0b84a, px, GROUND + 3.55, pz, 0, ang + Math.PI / 4, 0, 0.6, 0.7, 0.6); }
       k.add(GEO.box, 0x2e7b55, gx, GROUND + 3.15, gz, 0, ang, 0, 5.6, 0.7, 0.5);
-      const tex = textTexture('KEBUN BINATANG SURABAYA', { w: 1024, h: 120, bg: '#2e7b55', fg: '#ffd25a', font: '800 64px "Bricolage Grotesque", system-ui, sans-serif' });
+      const tex = textTexture('KEBUN BINATANG SURABAYA', { w: 1024, h: 120, bg: '#2e7b55', fg: '#ffd25a', font: '800 64px "Peace Sans", system-ui, sans-serif' });
       const nrm = [-dir[1], dir[0]]; for (const s of [1, -1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 0.62), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); pl.position.set(gx + nrm[0] * 0.27 * s, GROUND + 3.15, gz + nrm[1] * 0.27 * s); pl.rotation.y = ang + (s > 0 ? 0 : Math.PI); scene.add(pl); }
       // plaza Sura & Baya outside
       k.add(GEO.cyl20, 0xe6dcc8, 25.4, 0.07, -12.4, 0, 0, 0, 4.8, 0.08, 4.0);

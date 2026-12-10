@@ -10,8 +10,8 @@
   --glass: rgba(255, 255, 255, .92);
   --shadow-1: 0 1px 2px rgba(19, 35, 26, .07), 0 6px 18px rgba(19, 35, 26, .09);
   --shadow-2: 0 20px 60px rgba(19, 35, 26, .18);
-  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Peace Sans", "Open Sauce Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Open Sauce Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --gx-l: max(16px, env(safe-area-inset-left, 0px)); --gx-r: max(16px, env(safe-area-inset-right, 0px));
   --nav-h: 64px;
 }
