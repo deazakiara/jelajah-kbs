@@ -6,3 +6,4 @@ dist/
 tools/*.png
 supabase/.temp/
 supabase/.branches/
+tools/peta-osm.svg

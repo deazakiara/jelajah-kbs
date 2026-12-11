@@ -25,7 +25,7 @@ POIS.forEach(p => {
   const w = mkPin('p:' + p.id, `<button class="fpin" style="--c:${t.color}" data-p="${p.id}" aria-label="${esc(p.name)}">${ICO(t.icon)}</button>`, [p.pos[0], y, p.pos[1]]);
   w.querySelector('button').addEventListener('click', e => { e.stopPropagation(); selectPoi(p.id); });
 });
-[['Jl. Raya Darmo', [55.5, 0.4, 2]], ['Jl. Diponegoro', [27, 0.4, -36]], ['Jl. Setail', [11.5, 0.4, -28]], ['Jl. Joyoboyo', [-12, 0.4, 42.4]], ['Terminal Joyoboyo', [45, 4.2, 48.2]]].forEach(([n, p], i) => mkPin('r:' + i, `<div class="rlbl">${n}</div>`, p));
+[...DATA.world.roads.map(r => { let b = 0, bl = 0; for (let i = 0; i < r.pts.length - 1; i++) { const l = Math.hypot(r.pts[i + 1][0] - r.pts[i][0], r.pts[i + 1][1] - r.pts[i][1]); if (l > bl) { bl = l; b = i; } } return [r.name, [(r.pts[b][0] + r.pts[b + 1][0]) / 2, 0.4, (r.pts[b][1] + r.pts[b + 1][1]) / 2]]; }), ['Terminal Joyoboyo', [DATA.world.tij[0], 4.2, DATA.world.tij[1]]]].forEach(([n, p], i) => mkPin('r:' + i, `<div class="rlbl">${n}</div>`, p));
 
 function refreshPins() {
   const z = st.zoom, far = z > 100, mid = z > 62 && !far, f = st.filter;

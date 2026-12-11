@@ -95,7 +95,7 @@ Untuk build offline di aplikasi, bundel `three.module.js` + addons secara lokal 
 
 ## Model data & koordinat
 
-- Sistem koordinat: `x` timur(+)/barat(−), `z` selatan(+)/utara(−), 1 unit ≈ 5 m. Posisi mengikuti denah kasar papan peta KBS.
+- Sistem koordinat: `x` timur(+)/barat(−), `z` selatan(+)/utara(−), 1 unit = 5 m, skala nyata. Geometri disusun dari OpenStreetMap dan Peta Interaktif resmi KBS (`tools/kbs-resmi.json`) oleh `tools/peta-osm.mjs` (proyeksi lurus dari lintang-bujur, parameter di `DATA.world.geo`).
 - **Wajib kalibrasi lapangan.** Ambil koordinat GPS dari minimal 3 titik (mis. Pintu Utama, Plaza Tengah, Pintu Selatan), lalu hitung transformasi affine `[lat,lng] ↔ [x,z]`. Setelah itu fitur "Posisi Anda" bisa memakai GPS sebagai pelengkap QR.
 - Tabel Supabase yang disarankan: `destinations`, `zones`, `animals`, `pois`, `path_nodes`, `path_edges` (flag `stairs`, `closure_id`), `schedules`, `tickets`, `qr_points`, `status_changes` (riwayat perubahan), `verifications`, `events` (analitik scan QR untuk Key Metric 1), `surveys` (kepuasan, Key Metric 2).
 - Field `verified` di data = lokasi cocok dengan denah/sumber publik. Di produksi, ini diisi pengelola lewat dasbor (Key Metric 4: % data terverifikasi).

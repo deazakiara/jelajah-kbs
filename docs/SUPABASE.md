@@ -10,7 +10,8 @@ Tanpa konfigurasi Supabase, website otomatis jalan dalam **mode demo** (data di 
 |---|---|
 | `migrations/20261110000000_init.sql` | tabel, fungsi, RLS, realtime |
 | `migrations/20261110000100_seed_kbs.sql` | data awal KBS: 33 zona, 28 fasilitas, 48 satwa, 5 titik QR, jadwal. Dibuat oleh `npm run seed` dari `src/data.js` |
-| `migrations/20261116000000_crowd.sql` | kolom `crowd` (0 sepi – 3 padat) & `crowd_at` di `item_status` untuk info keramaian |
+| `migrations/20261116000000_crowd.sql` | kolom `crowd` (0 sepi, 1 sedang, 2 ramai) & `crowd_at` di `item_status` untuk info keramaian |
+| `migrations/20261208000000_realtime_more.sql` | menambah tabel konten & data dasbor ke publikasi Realtime supaya website update tanpa refresh |
 | `functions/kobi/index.ts` | edge function Kobi (Gemini atau Claude) |
 | `config.toml` | konfigurasi Supabase CLI |
 

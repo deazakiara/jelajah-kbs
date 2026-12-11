@@ -73,7 +73,7 @@ function mkPin(key, html, pos) { const w = document.createElement('div'); w.clas
 function rmPin(key) { if (pinEls[key]) { pinEls[key].remove(); S.removePin(key); delete pinEls[key]; } }
 ZONES.forEach(z => { const w = mkPin('z:' + z.id, `<button class="zpin" style="--c:${CAT[z.cat].color}" aria-label="${esc(z.name)}"><span class="bub"><span class="pic">${ICO(z.icon || 'paw')}</span><span class="lbl">${esc(PIN_NAME[z.id] || z.name)}</span></span><span class="stem"></span><span class="foot"></span></button>`, [z.pos[0], PIN_Y[z.id] || 2.4, z.pos[1]]); w.querySelector('button').onclick = e => { e.stopPropagation(); PIN_HANDLERS.zone && PIN_HANDLERS.zone(z.id); }; });
 POIS.forEach(p => { const t = POI_T[p.type]; const w = mkPin('p:' + p.id, `<button class="fpin" style="--c:${t.color}" aria-label="${esc(p.name)}">${ICO(t.icon)}</button>`, [p.pos[0], p.id === 'foto-surabaya' ? 3.4 : 2.0, p.pos[1]]); w.querySelector('button').onclick = e => { e.stopPropagation(); PIN_HANDLERS.poi && PIN_HANDLERS.poi(p.id); }; });
-[['Jl. Raya Darmo', [55.5, 0.4, 2]], ['Jl. Diponegoro', [27, 0.4, -36]], ['Jl. Setail', [11.5, 0.4, -28]], ['Jl. Joyoboyo', [-12, 0.4, 42.4]], ['Terminal Joyoboyo', [45, 4.2, 48.2]]].forEach(([n, p], i) => mkPin('r:' + i, `<div class="rlbl">${n}</div>`, p));
+[...DATA.world.roads.map(r => { let b = 0, bl = 0; for (let i = 0; i < r.pts.length - 1; i++) { const l = Math.hypot(r.pts[i + 1][0] - r.pts[i][0], r.pts[i + 1][1] - r.pts[i][1]); if (l > bl) { bl = l; b = i; } } return [r.name, [(r.pts[b][0] + r.pts[b + 1][0]) / 2, 0.4, (r.pts[b][1] + r.pts[b + 1][1]) / 2]]; }), ['Terminal Joyoboyo', [DATA.world.tij[0], 4.2, DATA.world.tij[1]]]].forEach(([n, p], i) => mkPin('r:' + i, `<div class="rlbl">${n}</div>`, p));
 let currentView = 'landing';
 function refreshPins() {
   const z = st.zoom, far = z > 100, mid = z > 62 && !far, admin = currentView === 'admin', f = admin ? 'semua' : st.filter;
@@ -88,8 +88,14 @@ function refreshPins() {
     b.classList.toggle('sel', sel);
     const closed = st.closedZones.has(zo.id); b.classList.toggle('closed', closed); const tag = b.querySelector('.tag');
     if (closed && !tag) b.querySelector('.bub').insertAdjacentHTML('beforeend', '<span class="tag">Tutup</span>'); else if (!closed && tag) tag.remove();
-    const c = !admin && !closed ? crowdOf(zo.id) : null, dot = b.querySelector('.cdot'), want = c ? 'cdot c' + c.lvl : '';
-    if (!want) { if (dot) dot.remove(); } else if (!dot) b.querySelector('.pic').insertAdjacentHTML('beforeend', `<span class="${want}" title="${CROWD[c.lvl].label}"></span>`); else if (dot.className !== want) dot.className = want;
+    // keramaian: Sepi cukup titik hijau; Sedang / Ramai diberi label berwarna + bingkai (Ramai berdenyut) supaya langsung terbaca
+    const c = !admin && !closed ? crowdOf(zo.id) : null, lvl = c ? c.lvl : -1, dot = b.querySelector('.cdot'), ct = b.querySelector('.ctag');
+    S.setZoneCrowd(zo.id, lvl);
+    b.classList.toggle('c1', lvl === 1); b.classList.toggle('c2', lvl === 2); b.classList.toggle('busy', lvl > 0);
+    if (lvl !== 0) { if (dot) dot.remove(); } else if (!dot) b.querySelector('.pic').insertAdjacentHTML('beforeend', `<span class="cdot c0" title="${CROWD[0].label}"></span>`);
+    const want = lvl > 0 ? 'ctag c' + lvl : '';
+    if (!want) { if (ct) ct.remove(); } else if (!ct) b.querySelector('.bub').insertAdjacentHTML('beforeend', `<span class="${want}">${ICO('users')}<span>${CROWD[lvl].label}</span></span>`); else if (ct.className !== want) { ct.className = want; ct.lastElementChild.textContent = CROWD[lvl].label; }
+    b.setAttribute('aria-label', zo.name + (lvl > 0 ? ', keramaian: ' + CROWD[lvl].label : ''));
   }
   for (const p of POIS) { const el = pinEls['p:' + p.id]; const sel = st.sel === 'p:' + p.id; const show = admin ? z < 80 : pf ? pf.includes(p.type) : (f === 'semua' && z < 58 && p.type !== 'loket'); el.hidden = !(show || sel); const b = el.querySelector('.fpin'); b.classList.toggle('sel', sel); b.classList.toggle('closed', st.closedPois.has(p.id)); }
   for (let i = 0; i < 5; i++) pinEls['r:' + i].hidden = z > 150 || z < 30;
@@ -98,8 +104,8 @@ function refreshPins() {
 const zoneLoc = id => { const z = ZMAP[id]; return z ? { id: 'z:' + id, name: z.name, pos: NODES[z.node] || z.pos, src: 'mark' } : null; };
 const poiLoc = id => { const p = PMAP[id]; return p ? { id: 'p:' + id, name: p.name, pos: p.pos, src: 'mark' } : null; };
 const locById = id => !id ? null : QMAP[id] || (id.startsWith('z:') ? zoneLoc(id.slice(2)) : id.startsWith('p:') ? poiLoc(id.slice(2)) : null);
-const locLabel = () => !st.user ? '' : st.user.src ? 'Ditandai saat kamu sampai di sini' : 'Lokasi dari QR';
-function setUserLoc(q) { st.user = q; dcache = null; if (q) { S.setUser(q.pos); rmPin('user'); mkPin('user', `<div class="upin"><span>Anda</span></div>`, [q.pos[0], 0.7, q.pos[1]]); } else { S.setUser(null); rmPin('user'); } }
+const locLabel = () => !st.user ? '' : st.user.src === 'gps' ? `GPS langsung${st.user.acc ? ' · akurasi ±' + Math.round(st.user.acc) + ' m' : ''}` : st.user.src ? 'Ditandai saat kamu sampai di sini' : 'Lokasi dari QR';
+function setUserLoc(q) { st.user = q; dcache = null; if (q) { S.setUser(q.pos); rmPin('user'); mkPin('user', `<div class="upin${q.src === 'gps' ? ' gps' : ''}"><span>Anda</span></div>`, [q.pos[0], 0.7, q.pos[1]]); } else { S.setUser(null); rmPin('user'); } }
 
 // ---------- views ----------
 const VIEWS = ['landing', 'auth', 'app', 'admin'];
@@ -212,7 +218,7 @@ function login(sess, remember) {
   else if (remember) store.set('jelajah.session', sess); else { store.del('jelajah.session'); store.sset('jelajah.session', sess); }
   if (sess.role === 'pengelola') { go('admin'); toast('Masuk sebagai pengelola. Konsol dibuka.'); } else go('app');
 }
-function logout() { if (BE.on) { BE.signOut(); st.log = []; } session = null; store.del('jelajah.session'); store.sdel('jelajah.session'); st.chat = []; setUserLoc(null); toast('Kamu sudah keluar'); go('landing'); }
+function logout() { gpsStop(); if (BE.on) { BE.signOut(); st.log = []; } session = null; store.del('jelajah.session'); store.sdel('jelajah.session'); st.chat = []; setUserLoc(null); toast('Kamu sudah keluar'); go('landing'); }
 
 // ============================================================
 // VISITOR WEB APP
@@ -223,7 +229,9 @@ function enterApp() {
   const locId = pendingQR || (session && U.loc); const L0 = locById(locId); if (L0) setUserLoc(L0);
   st.trip = U.trip; if (st.trip && st.trip.day !== dayKey()) { st.trip = null; U.setTrip(null); } // itinerary kemarin tidak dilanjutkan
   if (pendingQR) { U.setLoc(pendingQR); toast('Lokasi dari QR: ' + QMAP[pendingQR].name); pendingQR = null; }
-  setTab('home'); if (st.user) S.flyToPoint(st.user.pos, { dist: 74 }); else S.overview();
+  setSheet(MQ_MOBILE.matches ? 'half' : SHEET.state, { animate: false });
+  setTab('home'); if (st.user) S.flyToPoint(st.user.pos, { dist: 74, ...sheetCam() }); else if (MQ_MOBILE.matches) S.frameRoute([[DATA.world.bbox.x0, DATA.world.bbox.z0], [DATA.world.bbox.x1, DATA.world.bbox.z1]], sheetCam()); else S.overview();
+  if (store.get('jelajah.gps', false) && !GPS.on && navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted' && currentView === 'app') gpsStart(); }).catch(() => { });
   const last = st.annc[0]; if (last && !last.seenByVisitor) { showBanner(last.text, last.t); last.seenByVisitor = true; saveOps(); }
 }
 function setTab(t) {
@@ -241,7 +249,8 @@ function show(v, p = {}, push = true) {
   if (v === 'trip' && st.trip && !(st.route && st.route.trip)) tripRoute(true);
   const R = { home: sideHome, zone: sideZone, poi: sidePoi, route: sideRoute, list: sideList, plan: sidePlan, planres: sidePlanRes, trip: sideTrip, jadwal: sideJadwal, tiket: sideTiket, akun: sideAkun }[v];
   const mt = `<nav class="mtabs" aria-label="Menu">${[['home', 'map', 'Jelajah'], ['plan', 'route', 'Rencana'], ['jadwal', 'calendar', 'Jadwal'], ['tiket', 'ticket', 'Tiket']].map(([k, i, l]) => `<button data-mt="${k}" class="${(v === k || (k === 'home' && !['plan', 'jadwal', 'tiket'].includes(v))) ? 'on' : ''}">${ICO(i, 'sm')}${l}</button>`).join('')}</nav>`;
-  sideEl.innerHTML = mt + `<div class="sp">${R(p)}</div>`; sideEl.scrollTop = 0;
+  sideEl.innerHTML = `<div class="sheet-top"><button type="button" class="grab" aria-label="Geser panel"><i></i></button>${mt}</div><div class="sp">${R(p)}</div>`; sideEl.scrollTop = 0;
+  if (MQ_MOBILE.matches) { const up = push && SHEET.state === 'peek' && ['zone', 'poi', 'route', 'planres', 'trip', 'list'].includes(v); setSheet(up ? 'half' : SHEET.state, { animate: up }); }
   $$('[data-mt]', sideEl).forEach(b => b.onclick = () => setTab(b.dataset.mt));
   attachViewer(); refreshPins();
 }
@@ -253,7 +262,7 @@ function sideHome() {
   const quick = [['toilet', 'Toilet'], ['ibadah', 'Mushola'], ['kuliner', 'Makan'], ['p3k', 'P3K']].map(([t, l]) => { const nn = nearestOf(t); return `<button data-quick="${nn ? nn.p.id : ''}" ${nn ? '' : 'disabled'}><span class="ric" style="--c:${POI_T[t].color}">${ICO(POI_T[t].icon)}</span>${l}<small>${nn ? Math.max(1, Math.round(nn.u * 5 / 66)) + ' mnt' : '–'}</small></button>`; }).join('');
   const heroes = ['komodo', 'harimau', 'gajah', 'jerapah', 'orangutan', 'bekantan'].map(id => AMAP[id]).map(a => { const z = ZMAP[a.zone]; const w = walk(target('z', z.id)); return `<button class="nrow" data-open="z:${z.id}"><span class="ric" style="--c:var(--leaf)">${ICO('paw')}</span><span>${esc(a.name)}<small>${esc(z.name)}</small></span><span class="iucn ${a.iucn}">${a.iucn}</span><small>${w.min} mnt</small></button>`; }).join('');
   return `<div class="hello"><h2>Halo, ${esc(first)}</h2><p>${DAYS[n.day]}, ${n.date} ${MONTHS[n.month]} · ${hhmm(n.min)} WIB ${isOpenNow() ? `<span class="pill ok">${ICO('check')}Buka s.d. 16.00</span>` : `<span class="pill bad">${ICO('clock')}Tutup · buka 08.00</span>`}</p></div>
-  ${st.user ? `<div class="loccard"><span class="dotblue"></span><span><b>Anda di ${esc(st.user.name)}</b><small>${locLabel()}</small></span><button class="btn sm ghost" data-act="qr">${ICO('qr', 'sm')}Ganti</button></div>` : `<div class="loccard empty">${ICO('qr')}<span><b>Lokasi belum diketahui</b><small>Pindai QR di papan informasi supaya jarak & rute akurat</small></span><button class="btn sm mango" data-act="qr">Pindai</button></div>`}
+  ${st.user ? `<div class="loccard"><span class="dotblue${st.user.src === 'gps' ? ' live' : ''}"></span><span><b>Anda ${st.user.src === 'gps' ? '' : 'di '}${esc(st.user.name)}</b><small>${locLabel()}</small></span>${GPS.on ? `<button class="btn sm ghost" data-act="gpsoff">Matikan GPS</button>` : `<button class="btn sm ghost" data-act="gps">${ICO('locate', 'sm')}GPS</button><button class="btn sm ghost" data-act="qr">${ICO('qr', 'sm')}Ganti</button>`}</div>` : `<div class="loccard empty">${ICO('locate')}<span><b>${GPS.on ? 'Mencari posisi GPS…' : 'Lokasi belum diketahui'}</b><small>${GPS.on ? (GPS.last && GPS.last.out ? 'Kamu terdeteksi di luar area KBS' : 'Tunggu sebentar, sebaiknya di area terbuka') : 'Aktifkan GPS atau pindai QR supaya jarak & rute akurat'}</small></span>${GPS.on ? `<button class="btn sm ghost" data-act="gpsoff">Matikan</button>` : `<button class="btn sm mango" data-act="gps">GPS</button><button class="btn sm ghost" data-act="qr">${ICO('qr', 'sm')}QR</button>`}</div>`}
   ${tripCard()}
   ${st.annc.length ? `<div class="tip">${ICO('megaphone')}<span><b>Info pengelola · ${esc(st.annc[0].t)}</b><br>${esc(st.annc[0].text)}</span></div>` : ''}
   <div class="sect">Butuh sekarang <span>dari ${esc(startName())}</span></div><div class="quick">${quick}</div>
@@ -315,7 +324,7 @@ function sideRoute({ t }) {
   <div class="rsum"><div><b>${r.min}</b><small>menit</small></div><div><b>${fmtD(r.m).replace(/ k?m$/, '')}</b><small>${r.m < 1000 ? 'meter' : 'km'}</small></div><div><b>${fmtN(Math.round(r.m * 1.35))}</b><small>langkah</small></div></div>
   ${detour ? `<div class="tip">${ICO('alert')}<span>Jalur ${[...st.closedEdges].map(e => e === 'jembatan' ? 'Jembatan Cinta' : e).join(', ')} ditutup pengelola. Rute dialihkan, +${fmtD(detour)}.</span></div>` : ''}
   <label class="toggle">${ICO('wheelchair')}<span>Ramah kursi roda & stroller<br><small style="color:var(--ink-3);font-weight:500">Hindari tangga dan jembatan</small></span><input type="checkbox" class="switch" data-act="access" ${st.avoidStairs ? 'checked' : ''}></label>
-  <ol class="steps-v"><li><span class="sv start">${ICO('locate')}</span><span class="st"><b>${esc(startName())}</b><small>Titik awal${st.user ? (st.user.src ? ' (ditandai)' : ' (dari QR)') : ''}</small></span></li>
+  <ol class="steps-v"><li><span class="sv start">${ICO('locate')}</span><span class="st"><b>${esc(startName())}</b><small>Titik awal${st.user ? (st.user.src === 'gps' ? ' (GPS)' : st.user.src ? ' (ditandai)' : ' (dari QR)') : ''}</small></span></li>
   ${lm.map(z => `<li><span class="sv">${ICO(z.id === '_bridge' ? 'stairs' : 'walk')}</span><span class="st"><b>Lewati ${esc(z.name)}</b><small>${z.id === '_bridge' ? 'Jembatan bertangga' : 'Penanda arah'}</small></span></li>`).join('')}
   <li><span class="sv end">${ICO('flag')}</span><span class="st"><b>${esc(t.name)}</b><small>Tiba ±${hhmm(wib().min + r.min)} WIB</small></span></li></ol>
   <button class="btn block" data-act="arrived">${ICO('check')}Sudah sampai di ${esc(t.kind === 'z' ? (PIN_NAME[t.id] || t.name) : t.name)}</button>
@@ -331,7 +340,7 @@ function sidePlan() {
   const p = st.planner, on = (set, k) => `aria-pressed="${set.has(k)}"`;
   const opt = (pk, k, label, ico, pressed) => `<button class="opt" data-k="${k}" ${pressed}>${ICO(ico)}${esc(label)}</button>`;
   return `${tripCard()}<div class="dt"><div class="dt-eyebrow" style="--c:#ff6a2b">${ICO('sparkle', 'sm')}Itinerary otomatis</div><h2>Susun kunjungan sesuai rombonganmu</h2></div>
-  <div class="loccard ${st.user ? '' : 'empty'}"><span class="dotblue"></span><span><b>Mulai dari ${esc(startName())}</b><small>${st.user ? 'Lokasi dari QR' : 'Belum pindai QR, dianggap dari pintu utama'}</small></span><button class="btn sm ghost" data-act="qr">${ICO('qr', 'sm')}Ganti</button></div>
+  <div class="loccard ${st.user ? '' : 'empty'}"><span class="dotblue"></span><span><b>Mulai dari ${esc(startName())}</b><small>${st.user ? locLabel() : 'Lokasi belum diketahui, dianggap dari pintu utama'}</small></span><button class="btn sm ghost" data-act="qr">${ICO('qr', 'sm')}Ganti</button></div>
   <div class="sect">Siapa saja yang ikut? <span>pilih semua yang sesuai</span></div>
   <div class="opts" data-pk="group">${PLAN_GROUP_KEYS.map(k => opt('group', k, PLAN.groups[k].label, PL_GROUP_ICO[k], on(p.group, k))).join('')}</div>
   <label class="toggle">${ICO('wheelchair')}<span>Pakai kursi roda / stroller<small style="display:block;font-weight:500;color:var(--ink-3)">Hindari tangga & wahana yang sulit diakses</small></span><input type="checkbox" class="switch" id="pl-acc" ${st.avoidStairs ? 'checked' : ''}></label>
@@ -350,7 +359,7 @@ function sidePlan() {
 function runPlan(arg) {
   const res = arg && arg.stops && arg.prefs ? arg : Array.isArray(arg) ? planFixed(arg.map(s => s.id || s), webPlanPrefs()) : planItinerary(webPlanPrefs());
   if (!res.stops.length) { toast('Waktunya terlalu singkat atau syaratnya terlalu ketat. Coba tambah durasi.'); return; }
-  clearRouteState(); st.plan = planGeometry(res); S.setRoute(st.plan.pts); S.frameRoute(st.plan.pts, {});
+  clearRouteState(); st.plan = planGeometry(res); S.setRoute(st.plan.pts); sheetReveal(); S.frameRoute(st.plan.pts, sheetCam());
   st.plan.stops.forEach((s, i) => { const z = ZMAP[s.id]; mkPin('stop:' + i, `<div class="stoppin">${i + 1}</div>`, [z.pos[0], (PIN_Y[z.id] || 2.4) + 2.2, z.pos[1]]); });
   $$('.wtabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === 'plan'));
   if (currentView === 'app') { if (!kobiEl.hidden && MQ_MOBILE.matches) kobiEl.hidden = true; show('planres'); } refreshPins();
@@ -378,7 +387,7 @@ function renderTripPins() {
 function tripRoute(frame) {
   const T = st.trip; if (!T) return; const t = tripTarget(); const r = pathPts(startPos(), t, { access: T.access });
   S.clearRoute(); st.plan = null; st.route = r ? { t, r, trip: true } : null;
-  if (r) { S.setRoute(r.pts); if (frame) S.frameRoute(r.pts, {}); }
+  if (r) { S.setRoute(r.pts); if (frame) S.frameRoute(r.pts, sheetCam()); }
   renderTripPins(); st.sel = 'z:' + t.id; S.select(t.id); refreshPins();
 }
 function showTrip(frame = true) { if (!st.trip) return; if (currentView !== 'app') go('app'); tripRoute(frame); $$('.wtabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === 'plan')); show('trip', {}, sideCur.v !== 'trip'); if (!kobiEl.hidden && MQ_MOBILE.matches) kobiEl.hidden = true; }
@@ -465,6 +474,8 @@ sideEl.addEventListener('click', e => {
   else if (a === 'kobi') { openKobi(); sendKobi(t.dataset.q); }
   else if (a === 'speak') speak(t.dataset.text || '');
   else if (a === 'qr') openQR();
+  else if (a === 'gps') { if (gpsStart()) show(sideCur.v, sideCur.p, false); }
+  else if (a === 'gpsoff') { gpsStop(); toast('GPS dimatikan'); show(sideCur.v, sideCur.p, false); }
   else if (a === 'runplan') { st.avoidStairs = $('#pl-acc').checked; dcache = null; runPlan(); }
   else if (a === 'saveplan') { const P = st.plan; const plans = U.plans; const n = wib(); plans.unshift({ title: `${P.stops.length} zona · ${Math.round((P.end - P.start) / 60 * 10) / 10} jam`.replace('.', ','), stops: P.stops.map(s => s.id), saved: `${n.date} ${MONTHS[n.month]} ${hhmm(n.min)}` }); U.setPlans(plans.slice(0, 8)); toast('Rencana disimpan ke akunmu'); }
   else if (a === 'logout') logout(); else if (a === 'toadmin') go('admin');
@@ -483,12 +494,12 @@ function arrived() {
 }
 sideEl.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.acard')) { e.preventDefault(); e.target.click(); } });
 
-function openZone(id) { if (currentView !== 'app') return; st.sel = 'z:' + id; S.select(id); S.flyToZone(id, {}); show('zone', { id }); st.sel = 'z:' + id; S.select(id); refreshPins(); postBridge('zone', { id }); }
-function openPoi(id) { if (currentView !== 'app') return; const p = PMAP[id]; show('poi', { id }); st.sel = 'p:' + id; S.selectPoint(p.pos); S.flyToPoint(p.pos, { dist: 32 }); refreshPins(); postBridge('poi', { id }); }
+function openZone(id) { if (currentView !== 'app') return; st.sel = 'z:' + id; S.select(id); sheetReveal(); S.flyToZone(id, sheetCam()); show('zone', { id }); st.sel = 'z:' + id; S.select(id); refreshPins(); postBridge('zone', { id }); }
+function openPoi(id) { if (currentView !== 'app') return; const p = PMAP[id]; show('poi', { id }); st.sel = 'p:' + id; S.selectPoint(p.pos); S.flyToPoint(p.pos, { dist: 32, ...sheetCam() }); refreshPins(); postBridge('poi', { id }); }
 function showRoute(t) {
   if (currentView !== 'app') go('app');
   const r = pathPts(startPos(), t, { access: st.avoidStairs }); if (!r) { toast('Tidak ada jalur terbuka ke ' + t.name); return; }
-  clearRouteState(); st.route = { t, r }; S.setRoute(r.pts); S.frameRoute(r.pts, {}); show('route', { t }); st.sel = (t.kind === 'z' ? 'z:' : 'p:') + t.id; if (t.kind === 'z') S.select(t.id); else S.selectPoint(t.pos); refreshPins();
+  clearRouteState(); st.route = { t, r }; S.setRoute(r.pts); sheetReveal(); S.frameRoute(r.pts, sheetCam()); show('route', { t }); st.sel = (t.kind === 'z' ? 'z:' : 'p:') + t.id; if (t.kind === 'z') S.select(t.id); else S.selectPoint(t.pos); refreshPins();
   postBridge('route', { to: t.id, meters: Math.round(r.m), minutes: r.min });
 }
 function clearStopPins() { Object.keys(pinEls).filter(k => k.startsWith('stop:')).forEach(rmPin); }
@@ -521,7 +532,7 @@ $('#z-in').onclick = () => S.zoom(0.7); $('#z-out').onclick = () => S.zoom(1.4);
 $('#c-north').onclick = () => S.resetNorth();
 $('#c-mode').onclick = () => { const m = S.mode === '3d' ? '2d' : '3d'; S.setMode(m); $('#c-mode').textContent = m === '3d' ? '2D' : '3D'; toast(m === '2d' ? 'Tampilan 2D dari atas' : 'Tampilan 3D'); };
 $('#c-night').onclick = () => { setNightUI(!st.night); toast(st.night ? 'Mode malam · suasana Surabaya Night Zoo' : 'Mode siang'); };
-$('#c-loc').onclick = () => { if (st.user) S.flyToPoint(st.user.pos, { dist: 44 }); else openQR(); };
+$('#c-loc').onclick = () => { if (!GPS.on) { if (!gpsStart() && !st.user) openQR(); return; } if (st.user) S.flyToPoint(st.user.pos, { dist: 44, ...sheetCam() }); else toast(GPS.last && GPS.last.out ? `Kamu sekitar ${fmtD(GPS.last.out)} di luar area KBS.` : 'Masih mencari posisi GPS…'); };
 function setNightUI(on) { st.night = on; S.setNight(on); $('#v-app').classList.toggle('night', on); $('#c-night').classList.toggle('on', on); $('#c-night').innerHTML = ICO(on ? 'sun' : 'moon'); }
 setInterval(() => { if (currentView === 'app') $('#compass-ico').style.transform = `rotate(${S.azimuth()}rad)`; }, 150);
 
@@ -692,13 +703,13 @@ function setCrowd(id, lvl) {
   if (BE.on) BE.setCrowd(id, lvl < 0 ? null : lvl); else saveOps(); refreshPins();
 }
 function admKeramaian() {
-  const zones = ZONES.filter(z => z.cat !== 'staf'), counts = [0, 0, 0, 0]; let fresh = 0;
+  const zones = ZONES.filter(z => z.cat !== 'staf'), counts = CROWD.map(() => 0); let fresh = 0;
   zones.forEach(z => { const c = crowdOf(z.id); if (c) { counts[c.lvl]++; fresh++; } });
   let grp = ''; const rows = zones.slice().sort((a, b) => ['satwa', 'wahana', 'layanan'].indexOf(a.cat) - ['satwa', 'wahana', 'layanan'].indexOf(b.cat)).map(z => {
     const c = crowdOf(z.id), old = !c && st.crowd[z.id]; const h = z.cat !== grp ? `<div class="grp">${CAT[z.cat].label}</div>` : ''; grp = z.cat;
     return h + `<div class="srow crow" data-cz="${z.id}"><span class="sn"><b>${esc(z.name)}</b><small>${c ? 'Dilaporkan ' + hhmm(wibMinOf(c.at)) + ' WIB' : old ? 'Laporan terakhir sudah lebih dari 3 jam' : 'Belum ada laporan'}</small></span><div class="cseg" role="group" aria-label="Keramaian ${esc(z.name)}">${CROWD.map(L => `<button type="button" data-cl="${L.k}" class="c${L.k}" aria-pressed="${!!c && c.lvl === L.k}">${L.label}</button>`).join('')}<button type="button" data-cl="-1" class="clr" aria-label="Hapus laporan ${esc(z.name)}" title="Hapus laporan">${ICO('x', 'sm')}</button></div></div>`;
   }).join('');
-  return `<div class="kpis">${CROWD.map((L, i) => `<div class="kpi crowdk c${i}"><small><i></i>${L.label}</small><b>${counts[i]}</b><div class="sub">${esc(L.hint)}</div></div>`).join('')}</div>
+  return `<div class="kpis k3">${CROWD.map((L, i) => `<div class="kpi crowdk c${i}"><small><i></i>${L.label}</small><b>${counts[i]}</b><div class="sub">${esc(L.hint)}</div></div>`).join('')}</div>
   <div class="card"><div class="card-h"><h3>Laporan per zona</h3><div class="r fine">${fresh} dari ${zones.length} zona dilaporkan · laporan kedaluwarsa setelah 3 jam</div></div><label for="cr-q" class="sr">Cari</label><input type="search" id="cr-q" placeholder="Cari zona…">${rows}</div>`;
 }
 function admLokasi() {
@@ -747,6 +758,127 @@ function bindAdmin() {
   }
   if (adminPage === 'pengumuman') { $('#annc-f').onsubmit = e => { e.preventDefault(); const v = $('#annc-t').value.trim(); if (!v) { toast('Isi pengumuman dulu'); return; } const lvl = $('#annc-l').value; addLog('Pengumuman dikirim: "' + v + '"'); if (BE.on) { $('#annc-f [type=submit]').disabled = true; BE.announce(v, lvl).then(ok => { if (ok) toast('Pengumuman terkirim ke pengunjung'); enterAdmin('pengumuman'); }); return; } st.annc.unshift({ t: hhmm(wib().min), text: v, level: lvl }); saveOps(); toast('Pengumuman terkirim ke pengunjung'); enterAdmin('pengumuman'); }; }
 }
+
+// ============================================================
+// GPS REALTIME
+// Posisi diambil dari Geolocation API browser (watchPosition) lalu dipetakan ke peta 3D.
+// Batas kawasan KBS diambil dari OpenStreetMap (Nominatim, way 279576577) untuk mengecek apakah pengunjung
+// sedang di dalam kebun binatang; hasilnya disimpan 30 hari di perangkat. Bila OSM tidak bisa dihubungi,
+// dipakai salinan batas yang tertanam di bawah.
+// Peta 3D berskala nyata (geometri dari OpenStreetMap, lihat tools/peta-osm.mjs), jadi lat/lon cukup
+// diproyeksikan lurus ke koordinat peta: x = (lon - lon0) * mLon / unit, z = -(lat - lat0) * mLat / unit.
+// Galat yang tersisa berasal dari GPS perangkat itu sendiri (umumnya 5–15 m di tempat terbuka).
+// ============================================================
+const GPS = {
+  osm: 'https://nominatim.openstreetmap.org/lookup?osm_ids=W279576577&format=jsonv2&polygon_geojson=1',
+  o: [DATA.world.geo.lon0, DATA.world.geo.lat0], mLon: DATA.world.geo.mLon, mLat: DATA.world.geo.mLat, unit: DATA.world.geo.unit, // titik acuan & meter per derajat di lintang Surabaya
+  // batas kawasan [lon, lat] (salinan OpenStreetMap, © kontributor OpenStreetMap, ODbL)
+  poly: [[112.73379, -7.29572], [112.73436, -7.29617], [112.73521, -7.29681], [112.7358, -7.2973], [112.73627, -7.2976], [112.73657, -7.29779], [112.73706, -7.29787], [112.73778, -7.29791], [112.7378, -7.29817], [112.73823, -7.29793], [112.73871, -7.29762], [112.73897, -7.29729], [112.73909, -7.29683], [112.7391, -7.29657], [112.739, -7.29631], [112.73878, -7.29619], [112.73793, -7.29608], [112.7371, -7.29444], [112.73654, -7.29336], [112.73582, -7.29385], [112.73492, -7.29457], [112.73422, -7.29524]],
+  watch: null, on: false, last: null, lastRoute: 0,
+};
+GPS.toM = (lon, lat) => [(lon - GPS.o[0]) * GPS.mLon, (lat - GPS.o[1]) * GPS.mLat];
+GPS.toMap = (lon, lat) => { const [x, y] = GPS.toM(lon, lat); return [x / GPS.unit, -y / GPS.unit]; };
+// jarak (meter) ke batas kawasan: 0 bila di dalam
+GPS.outside = (lon, lat) => {
+  const p = GPS.toM(lon, lat), P = GPS.poly.map(c => GPS.toM(c[0], c[1])); let inside = false, best = 1e9;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const a = P[i], b = P[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+    const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); best = Math.min(best, Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy));
+  }
+  return inside ? 0 : best;
+};
+GPS.loadBoundary = async () => {
+  const c = store.get('jelajah.osm', null);
+  if (c && c.poly && Date.now() - c.at < 30 * 864e5) { GPS.poly = c.poly; GPS.src = 'osm'; return; }
+  try {
+    const r = await fetch(GPS.osm, { headers: { Accept: 'application/json' } }); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const g = (await r.json())[0].geojson; const ring = g.type === 'Polygon' ? g.coordinates[0] : g.type === 'MultiPolygon' ? g.coordinates[0][0] : null;
+    if (!ring || ring.length < 4) throw new Error('bentuk batas tidak dikenali');
+    GPS.poly = ring.map(c => [+c[0], +c[1]]); GPS.src = 'osm'; store.set('jelajah.osm', { at: Date.now(), poly: GPS.poly });
+  } catch (e) { GPS.src = 'bawaan'; console.warn('[jelajah] batas KBS dari OpenStreetMap tidak termuat, memakai salinan bawaan', e); }
+};
+function nearestPlace(pos) { let best = null; for (const z of ZONES) { if (z.cat === 'staf') continue; const d = dist2(z.pos, pos); if (!best || d < best.d) best = { d, name: PIN_NAME[z.id] || z.name }; } return best; }
+function gpsFix(g) {
+  const { longitude: lon, latitude: lat, accuracy: acc } = g.coords; const out = GPS.outside(lon, lat); const first = !GPS.last;
+  GPS.last = { lon, lat, acc, out, at: Date.now() };
+  if (out > Math.max(60, acc || 0)) { // jelas di luar kawasan: jangan pindahkan titik di peta
+    if (st.user && st.user.src === 'gps') { setUserLoc(locById(U.loc)); gpsRefresh(); }
+    if (first || !GPS.warned) { GPS.warned = true; toast(`GPS aktif, tapi kamu sekitar ${fmtD(out)} di luar area KBS. Titik lokasi muncul begitu kamu masuk.`, 5200); }
+    gpsUI(); return;
+  }
+  GPS.warned = false;
+  const pos = GPS.toMap(lon, lat).map(v => Math.round(v * 10) / 10), np = nearestPlace(pos), prev = st.user && st.user.src === 'gps' ? st.user.pos : null;
+  if (prev && dist2(prev, pos) < 0.6) { st.user.acc = acc; gpsUI(); return; } // bergeser < ±3 m: abaikan supaya titik tidak bergetar
+  setUserLoc({ id: 'gps', name: np ? 'dekat ' + np.name : 'posisi GPS', pos, src: 'gps', acc });
+  if (first && currentView === 'app') { S.flyToPoint(pos, { dist: 60, ...sheetCam() }); toast('GPS aktif. Posisimu diperbarui otomatis.'); }
+  gpsRefresh(); gpsUI();
+}
+// panel & rute ikut posisi baru, tapi dibatasi supaya tidak digambar ulang terus-menerus
+function gpsRefresh() {
+  if (currentView !== 'app') return; const now = Date.now(); if (now - GPS.lastRoute < 4000) return; GPS.lastRoute = now;
+  if (st.route && !st.route.trip) { const r = pathPts(startPos(), st.route.t, { access: st.avoidStairs }); if (r) { st.route.r = r; S.setRoute(r.pts); if (sideCur.v === 'route') { const y = sideEl.scrollTop; show('route', sideCur.p, false); sideEl.scrollTop = y; } } }
+  else if (st.route && st.route.trip) { tripRoute(false); if (sideCur.v === 'trip') { const y = sideEl.scrollTop; show('trip', {}, false); sideEl.scrollTop = y; } }
+  else if (['home', 'list'].includes(sideCur.v) && (!GPS.shown || !st.user || dist2(GPS.shown, st.user.pos) > 2)) { GPS.shown = st.user ? st.user.pos : null; const y = sideEl.scrollTop; show(sideCur.v, sideCur.p, false); sideEl.scrollTop = y; }
+}
+function gpsUI() { const b = $('#c-loc'); b.classList.toggle('on', GPS.on); b.setAttribute('aria-pressed', GPS.on); b.setAttribute('aria-label', GPS.on ? 'GPS aktif, ketuk untuk ke posisi saya' : 'Aktifkan GPS'); document.body.dataset.gps = GPS.on ? '1' : '0'; }
+function gpsStart() {
+  if (GPS.on) return true;
+  if (!('geolocation' in navigator)) { toast('Browser ini tidak mendukung GPS. Pakai QR di papan informasi.'); return false; }
+  if (!window.isSecureContext) { toast('GPS hanya bisa dipakai lewat alamat https.'); return false; }
+  GPS.on = true; GPS.last = null; GPS.warned = false; gpsUI(); GPS.loadBoundary();
+  GPS.watch = navigator.geolocation.watchPosition(gpsFix, e => {
+    if (e.code === 1) { gpsStop(); toast('Izin lokasi ditolak. Aktifkan izin lokasi di browser, atau pakai QR.', 4200); }
+    else if (!GPS.last) toast(e.code === 3 ? 'Sinyal GPS belum didapat. Coba di area terbuka.' : 'Lokasi belum tersedia. Coba lagi sebentar.');
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  store.set('jelajah.gps', true); return true;
+}
+function gpsStop() {
+  if (GPS.watch !== null) { try { navigator.geolocation.clearWatch(GPS.watch); } catch { } } GPS.watch = null; GPS.on = false; store.del('jelajah.gps');
+  if (st.user && st.user.src === 'gps') { setUserLoc(locById(session && U.loc)); if (currentView === 'app') gpsRefresh(); }
+  gpsUI();
+}
+
+// ============================================================
+// PANEL BAWAH (HP): peta memenuhi layar, panel bisa ditarik naik-turun seperti di aplikasi peta
+// tiga posisi: 'peek' (peta penuh, hanya pegangan + menu), 'half' (setengah), 'full' (panel penuh)
+// ============================================================
+const SHEET = { state: 'half', h: 0, drag: null };
+const sheetOn = () => MQ_MOBILE.matches && currentView === 'app';
+function sheetHeights() { const H = $('.wbody').clientHeight || innerHeight, top = $('.sheet-top', sideEl); return { peek: (top ? top.offsetHeight : 78) + 4, half: Math.round(H * 0.46), full: H - 10 }; }
+function setSheet(state, { animate = true } = {}) {
+  SHEET.state = state; const el = sideEl; if (!MQ_MOBILE.matches) { el.style.height = ''; document.body.dataset.sheet = ''; return; }
+  SHEET.h = sheetHeights()[state]; el.classList.toggle('dragging', !animate); el.style.height = SHEET.h + 'px';
+  document.body.dataset.sheet = state; $('.wbody').style.setProperty('--sheet-h', SHEET.h + 'px');
+  const g = $('.grab', el); if (g) { g.setAttribute('aria-expanded', state !== 'peek'); g.setAttribute('aria-label', state === 'peek' ? 'Buka panel' : state === 'half' ? 'Perbesar panel' : 'Kecilkan panel, tampilkan peta'); }
+  if (state === 'peek') el.scrollTop = 0;
+}
+// supaya titik yang difokuskan tampil di bagian peta yang tidak tertutup panel
+function sheetCam() { if (!sheetOn()) return {}; const H = $('.wbody').clientHeight || 1; const f = Math.min(0.62, (SHEET.state === 'full' ? sheetHeights().half : SHEET.h) / H); return f > 0.2 ? { sheet: true, ndcY: Math.min(0.55, f * 0.9) } : {}; }
+function sheetReveal() { if (sheetOn() && SHEET.state !== 'half') setSheet('half'); } // zona / rute dibuka: panel setengah supaya peta tetap terlihat
+sideEl.addEventListener('pointerdown', e => {
+  if (!sheetOn() || !e.target.closest('.grab')) return;
+  SHEET.drag = { y: e.clientY, h: sideEl.getBoundingClientRect().height, moved: false, t: Date.now() }; sideEl.classList.add('dragging');
+  try { e.target.closest('.grab').setPointerCapture(e.pointerId); } catch { }
+});
+sideEl.addEventListener('pointermove', e => {
+  const d = SHEET.drag; if (!d) return; const dy = d.y - e.clientY; if (Math.abs(dy) > 6) d.moved = true; if (!d.moved) return;
+  const hs = sheetHeights(); d.cur = Math.max(hs.peek - 30, Math.min(hs.full, d.h + dy)); d.v = dy; sideEl.style.height = d.cur + 'px'; $('.wbody').style.setProperty('--sheet-h', d.cur + 'px');
+});
+const sheetDrop = () => {
+  const d = SHEET.drag; if (!d) return; SHEET.drag = null; sideEl.classList.remove('dragging'); const hs = sheetHeights(), order = ['peek', 'half', 'full'];
+  if (!d.moved) { setSheet(order[(order.indexOf(SHEET.state) + 1) % 3]); return; } // ketuk pegangan: ganti posisi
+  const fast = Date.now() - d.t < 280 && Math.abs(d.v) > 40; let to;
+  if (fast) to = order[Math.max(0, Math.min(2, order.indexOf(SHEET.state) + (d.v > 0 ? 1 : -1)))];
+  else to = order.reduce((a, b) => Math.abs(hs[b] - d.cur) < Math.abs(hs[a] - d.cur) ? b : a);
+  setSheet(to);
+};
+sideEl.addEventListener('pointerup', sheetDrop); sideEl.addEventListener('pointercancel', sheetDrop);
+sideEl.addEventListener('keydown', e => { if (e.target.closest('.grab') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const order = ['peek', 'half', 'full']; setSheet(order[(order.indexOf(SHEET.state) + 1) % 3]); } });
+const sheetSync = () => { if (currentView === 'app') setSheet(SHEET.state, { animate: false }); };
+MQ_MOBILE.addEventListener('change', sheetSync); addEventListener('resize', sheetSync);
+
+function relabelPins() { ZONES.forEach(z => { const b = pinEls['z:' + z.id] && pinEls['z:' + z.id].querySelector('.zpin'); if (!b) return; b.setAttribute('aria-label', z.name); const l = b.querySelector('.lbl'); if (l) l.textContent = PIN_NAME[z.id] || z.name; }); POIS.forEach(p => { const b = pinEls['p:' + p.id] && pinEls['p:' + p.id].querySelector('.fpin'); if (b) b.setAttribute('aria-label', p.name); }); }
+function syncAdminPeta() { ADMIN_STATUS().forEach(it => { const row = $(`#acontent [data-row="${it.k}:${it.id}"]`); if (!row) return; const c = isClosed(it), s = $('.state', row), sw = $('.switch', row); if (s) { s.textContent = c ? 'Tutup' : 'Buka'; s.className = 'state ' + (c ? 'shut' : 'open'); } if (sw) sw.checked = !c; }); refreshPins(); }
 
 // ---------- misc ----------
 function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), ms); }
@@ -801,7 +933,7 @@ function boot() {
   else if (h === 'pengelola') go('auth', { mode: 'masuk' }); // tautan lama: kini satu form login
   else if (pendingQR) { go('auth', { mode: 'masuk' }); toast('QR terbaca: ' + QMAP[pendingQR].name + '. Masuk untuk melanjutkan.'); }
   else go('landing');
-  window.__jelajah = { S, st, go, BE };
+  window.__jelajah = { S, st, go, BE, GPS, SHEET, setSheet };
 }
 BE.ready(boot);
 initFeatureVignettes($('#v-landing'));

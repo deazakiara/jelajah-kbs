@@ -2,26 +2,22 @@
 
 Peta 3D interaktif + pemandu AI "Kobi" untuk Kebun Binatang Surabaya. Pengunjung memindai QR di papan info, langsung tahu posisinya, mencari satwa dan fasilitas, mendapat rute jalan kaki, bertanya ke Kobi, dan mendapat itinerary otomatis sesuai rombongan (balita, anak, lansia, kursi roda), durasi, dan satwa favorit. Pengelola punya konsol untuk buka-tutup zona & jalur, verifikasi lokasi, jadwal, dan pengumuman yang tampil realtime di HP pengunjung.
 
-Prototype lomba oleh Kelompok Gass poll · 2026.
+Prototype project team 5
 
-- Website: https://kbs.cloudcomp.my.id
-- Repository: https://github.com/deazakiara/kbs-depd (push ke `main` → GitHub Actions build, tes, lalu deploy otomatis; lihat `docs/DEPLOY.md`)
-- Tanpa backend pun bisa dicoba (mode demo): `npm install && npm run deploy && npm run preview`
+- Website: https://kbs.cloudcomp.my.id/
+- Tanpa backend tetap bisa dicoba (mode demo): `npm install && npm run deploy && npm run preview`
 
 ## Tim
 
-| Nama | Peran |
-|---|---|
-| Precious Nathan | Project manager |
-| Hafizd Dharma Saputra Hardiono | Backend |
-| Febby Rudhieta Dharmawan | Backend |
-| Gregory Edgard Christian | Frontend |
-| Matahari Dea Zakiara | PIC UI/UX |
-| Chelsea Deanna Husin | UI/UX & frontend |
+| Nama | NIM | PIC |
+|---|---|---|
+| Matahari Dea Zakiara | 0706012410034 | _frontend & peta 3D_ |
+| Febby Rudhieta Dharmawan | 076012410002 | _backend Supabase & CI/CD_ |
+| Chelsea Deanna Husin | 0706012410030 | _UI/UX & Figma_ |
 
-## Progress fitur (per 16 November 2026)
+## Progress fitur (per 8 Desember 2026)
 
-21 dari 25 item selesai, 2 sebagian, 2 belum.
+24 dari 29 item selesai, 3 sebagian, 2 belum.
 
 ### Pengunjung
 
@@ -34,7 +30,11 @@ Prototype lomba oleh Kelompok Gass poll · 2026.
 | Pemandu AI Kobi | Selesai | Jawaban lokal + AI (Gemini/Claude) lewat edge function, kuota 30/akun/hari |
 | Itinerary otomatis | Selesai | Rombongan, durasi, usia wahana, satwa favorit; OPTW + Iterated Local Search (`docs/ITINERARY.md`) |
 | Itinerary berjalan | Selesai | Tombol "Selesai di A, lanjut ke B" per zona; lokasi pengunjung ikut pindah, bisa lewati zona, progres tersimpan |
-| Info keramaian | Selesai | Sepi/Sedang/Ramai/Padat di peta, halaman zona, itinerary, dan jawaban Kobi |
+| Info keramaian | Selesai | Tiga tingkat (Sepi/Sedang/Ramai) di peta, halaman zona, itinerary, dan jawaban Kobi |
+| Update realtime tanpa refresh | Selesai | Supabase Realtime: status, keramaian, pengumuman, jadwal, konten zona/fasilitas/satwa; sinkron ulang otomatis setelah koneksi putus |
+| GPS realtime | Selesai | Geolocation browser + batas kawasan dari OpenStreetMap (Nominatim); lat/lon diproyeksikan langsung ke peta |
+| Peta skala nyata | Selesai | Batas lahan, jalur, kolam, dan jalan raya dari OpenStreetMap; letak kandang, wahana, fasilitas, dan jalan pengunjung dari Peta Interaktif resmi KBS (surabayazoo.co.id). Disusun oleh `node tools/peta-osm.mjs`; 1 unit = 5 m, luas lahan 15,5 ha (resmi ± 15 ha). Bentuk danau perahu, Jembatan Cinta, dan GIZ Park masih perkiraan |
+| Tampilan HP: peta penuh + panel geser | Selesai | Panel bawah bisa ditarik naik-turun (peta penuh / setengah / panel penuh) |
 | Jadwal feeding & pertunjukan | Selesai | Pengingat selama tab terbuka |
 | Akun pengunjung | Selesai | Favorit, paspor stamp, rencana tersimpan, survei kepuasan |
 | Daftar, login email, lupa password | Selesai | Supabase Auth |
@@ -55,9 +55,9 @@ Prototype lomba oleh Kelompok Gass poll · 2026.
 
 | Item | Status | Catatan |
 |---|---|---|
-| Backend Supabase | Selesai | Skema, RLS, seed, edge function Kobi selesai & teruji; migrasi sudah diterapkan ke project production |
-| CI/CD GitHub Actions | Sebagian | 4 workflow siap (lihat bagian CI/CD); tinggal isi Secrets & setup server |
-| Pengujian otomatis | Selesai | 33 unit test itinerary, smoke test Playwright 2 mode, uji RLS |
+| Backend Supabase | Sebagian | Skema, RLS, seed, dan Edge Function Kobi tersedia di repo; status deploy ke project production perlu dikonfirmasi di Supabase |
+| CI/CD GitHub Actions | Sebagian | Deploy website otomatis sudah berjalan; deploy migrasi dan Edge Function Supabase belum masuk workflow |
+| Pengujian otomatis | Selesai | Tes planner itinerary dan smoke test Playwright dalam mode demo serta mock Supabase |
 | Wireframe lo-fi & prototype login (Figma) | Selesai | |
 | Skenario usability test | Selesai | Pertanyaan sudah disusun |
 | Video demo (Bahasa Inggris) | Selesai | |
@@ -65,14 +65,20 @@ Prototype lomba oleh Kelompok Gass poll · 2026.
 
 ## CI/CD
 
-| Workflow | Jalan saat | Isi |
-|---|---|---|
-| `test.yml` (CI) | setiap push ke `main` & pull request | unit test itinerary → build → smoke test Playwright (mode demo + mock Supabase) |
-| `deploy-web.yml` (CD) | push ke `main` yang mengubah `src/`, `assets/`, dll. | unit test → build → rsync lewat SSH ke CloudPanel → cek `config.js` HTTP 200 |
-| `supabase.yml` (CD) | push ke `main` yang mengubah `supabase/` | `supabase db push` (migrasi) → set secrets → deploy edge function `kobi` |
-| `keepalive.yml` | tiap 3 hari (cron) | ping Supabase supaya project gratis tidak dijeda |
+Per 13 November 2026, repository memiliki **1 file workflow aktif** (`.github/workflows/display.yaml`) dan sudah tercatat **15 workflow run**. Istilah *workflow* adalah definisi pipeline; *run* adalah satu kali pipeline dijalankan. [Run #15 berhasil](https://github.com/deazakiara/jelajah-kbs/actions/runs/43345409499).
 
-Secrets & variables yang dibutuhkan ada di `docs/DEPLOY.md`.
+| Workflow | Pemicu | Yang dijalankan |
+|---|---|---|
+| `Jelajah KBS CI/CD Deployment` (`display.yaml`) | Pull request atau push ke `main` | Pull request menjalankan tes. Push ke `main` menjalankan tes, build produksi, membuat artifact, lalu deploy website ke CloudPanel. |
+
+Pipeline menggunakan Node.js 22 dan Chromium untuk tes Playwright. `npm test` menjalankan tes planner itinerary, build, dan smoke test dalam mode demo serta mock Supabase. Deploy website mengirim archive menggunakan SCP, lalu mengekstraknya di server lewat SSH.
+
+**Batas cakupan:** workflow ini hanya men-deploy website. Migrasi database dan Edge Function Kobi belum otomatis dijalankan oleh workflow aktif. Konfigurasi yang dipakai workflow:
+
+- **Secrets:** `SSH_HOST`, `SSH_USER`, `SSH_PASSWORD`; `SSH_PORT` opsional.
+- **Variables:** `SITE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`; `DEPLOY_PATH` opsional jika lokasi situs tidak ditemukan otomatis.
+
+Untuk konfigurasi server, lihat [`docs/DEPLOY.md`](docs/DEPLOY.md), tetapi perhatikan panduannya masih memuat nama workflow, domain, serta metode SSH/rsync yang berbeda dari workflow aktif ini.
 
 ## Teknologi
 
@@ -80,8 +86,8 @@ Secrets & variables yang dibutuhkan ada di `docs/DEPLOY.md`.
 - **Backend**: Supabase (Auth, Postgres + Row Level Security, Realtime, Edge Function untuk Kobi).
 - **AI**: Kobi lewat Supabase Edge Function (Gemini 2.5 Flash atau Claude Haiku); tanpa API key tetap menjawab dari data lokal.
 - **Algoritma**: Dijkstra untuk rute jalan kaki; Orienteering Problem with Time Windows + Iterated Local Search untuk itinerary.
-- **Hosting**: file statis di VPS CloudPanel (Nginx), domain Domainesia, SSL Let's Encrypt; deploy otomatis lewat GitHub Actions + SSH.
-- **Testing**: Playwright (smoke test), Node test runner (itinerary), PGlite (aturan akses database).
+- **Hosting**: file statis di VPS CloudPanel (Nginx), domain `kbs.cloudcomp.my.id` dengan SSL; deploy otomatis lewat GitHub Actions (SCP/SSH).
+- **Testing**: tes planner itinerary dan Playwright smoke test (mode demo + mock Supabase). Belum ada tes integrasi otomatis untuk kebijakan RLS database.
 - **Desain**: Figma (wireframe lo-fi, prototype).
 - Tanpa konfigurasi Supabase, website otomatis berjalan dalam **mode demo** (semua data di browser).
 
@@ -121,7 +127,7 @@ src/            kode aplikasi
 assets/models/  25 model satwa GLB
 assets/qr/      kartu QR siap cetak
 supabase/       migrasi database, seed, edge function kobi, config CLI
-.github/workflows/  deploy website, deploy Supabase, tes, keep-alive
+.github/workflows/  CI/CD website (tes, build, deploy)
 tests/          uji asap + mock supabase-js
 tools/          generator seed, server preview, skrip ekspor/validasi
 docs/           panduan deploy, Supabase, roadmap, blueprint Flutter

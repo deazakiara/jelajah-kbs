@@ -105,7 +105,14 @@ await page.click('.viewer.big [data-vz="in"]'); await page.keyboard.press('Escap
 check('viewer satwa: tutup tampilan besar', (await page.locator('.viewer.big').count()) === 0 && (await page.locator('#side .viewer').count()) === 1);
 if (MOCK) {
   await page.evaluate(() => __mockEmit('item_status', 'UPDATE', { destination_id: 'kbs', key: 'z:gajah', closed: false, verified: null, crowd: 3, crowd_at: new Date().toISOString() }));
-  await wait(300); check('keramaian realtime tampil ke pengunjung', await page.evaluate(() => __jelajah.st.crowd.gajah?.lvl === 3) && (await page.locator('#pins .cdot.c3').count()) >= 1);
+  await wait(300); check('keramaian realtime tampil ke pengunjung (nilai lama 3 dibaca Ramai)', await page.evaluate(() => __jelajah.st.crowd.gajah?.lvl === 2) && (await page.locator('#pins .zpin.busy .ctag.c2').count()) >= 1);
+  // konten zona diubah di server → nama di peta & panel ikut berubah tanpa refresh
+  await page.evaluate(() => { const z = __mockdb.tables.zones.find(r => r.id === 'komodo'); z.name = 'Komodo Realtime'; z.short_name = 'Komodo RT'; __mockEmit('zones', 'UPDATE', z); });
+  check('konten zona realtime: label pin diperbarui', await page.waitForFunction(() => /Komodo RT/.test(document.querySelector('#pins').textContent), null, { timeout: 15000 }).then(() => true, () => false));
+  // koneksi putus lalu tersambung lagi → data disinkronkan ulang
+  await page.evaluate(() => { __mockdb.tables.item_status.push({ destination_id: 'kbs', key: 'z:primata', closed: true, verified: null }); __mockStatus('CHANNEL_ERROR'); __mockStatus('SUBSCRIBED'); });
+  await wait(900); check('sinkron ulang setelah koneksi putus', await page.evaluate(() => __jelajah.st.closedZones.has('primata')));
+  await page.evaluate(() => { __mockdb.tables.item_status = __mockdb.tables.item_status.filter(r => r.key !== 'z:primata'); __mockEmit('item_status', 'UPDATE', { destination_id: 'kbs', key: 'z:primata', closed: false, verified: null }); }); await wait(300);
 }
 if (MOCK) {
   await page.evaluate(() => __mockEmit('announcements', 'INSERT', { id: 900, destination_id: 'kbs', text: 'Uji realtime: feeding gajah 13.30', level: 'info', auto: false, created_at: new Date().toISOString() }));
@@ -146,6 +153,8 @@ await page.click('#sch-save'); await wait(500);
 if (MOCK) check('jadwal disimpan lewat RPC', await hasCall(c => c.rpc === 'replace_schedule' && c.args.items.length >= 1));
 await page.click('.anav [data-page="lokasi"]'); await wait(300); await page.locator('[data-ver]').first().click(); await wait(500);
 if (MOCK) check('verifikasi lokasi tersimpan', await hasCall(c => c.t === 'item_status' && 'verified' in (c.payload || {})));
+check('konsol keramaian: tepat 3 tingkat', await (async () => { await page.click('.anav [data-page="keramaian"]'); await wait(300); return (await page.locator('[data-cz="komodo"] [data-cl]:not(.clr)').count()) === 3 && (await page.locator('.kpi.crowdk').count()) === 3 && !/Padat/.test(await page.textContent('#acontent')); })());
+
 if (MOCK) {
   // daftar akun baru → kode verifikasi dari email → masuk
   await page.click('#adm-logout'); await page.waitForSelector('#v-landing:not([hidden])', { timeout: T });
@@ -163,6 +172,40 @@ if (MOCK) {
   await page.locator('[data-auth="masuk"]').first().click(); await page.waitForSelector('#authform');
   await login('belum@contoh.id', 'rahasia123'); await page.waitForSelector('#otp', { timeout: T }); await wait(300);
   check('login belum verifikasi → kirim ulang kode', await hasCall(c => c.auth === 'resend' && c.email === 'belum@contoh.id'));
+}
+
+// ---------- tampilan HP: peta penuh + panel bawah, dan GPS ----------
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, geolocation: { latitude: -7.29560, longitude: 112.73650 }, permissions: ['geolocation'] });
+  const m = await ctx.newPage(); m.on('pageerror', e => errors.push('hp: ' + e.message));
+  await m.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ body: '', contentType: 'text/css' }));
+  let osmHits = 0; await m.route(/nominatim\.openstreetmap\.org/, r => { osmHits++; r.fulfill({ contentType: 'application/json', body: JSON.stringify([{ geojson: { type: 'Polygon', coordinates: [[[112.73379, -7.29572], [112.73657, -7.29779], [112.7378, -7.29817], [112.7391, -7.29657], [112.73793, -7.29608], [112.73654, -7.29336], [112.73379, -7.29572]]] } }]) }); });
+  await m.goto(URL0 + '#masuk'); await m.waitForSelector('#v-auth:not([hidden])', { timeout: 60000 });
+  await m.fill('#email', 'pengunjung@jelajah.id'); await m.fill('#pass', 'jelajah1916'); await m.click('#authform [type=submit]'); await m.waitForSelector('#v-app:not([hidden])', { timeout: T }); await m.waitForTimeout(600);
+  const box = async sel => m.locator(sel).first().boundingBox();
+  const mapB = await box('#slot-app'), bodyB = await box('.wbody');
+  check('HP: peta memenuhi layar', Math.abs(mapB.height - bodyB.height) < 2);
+  const h0 = (await box('#side')).height; check('HP: panel mulai setengah layar', h0 > bodyB.height * 0.35 && h0 < bodyB.height * 0.6);
+  const g = await box('#side .grab'); const gx = g.x + g.width / 2, gy = g.y + g.height / 2;
+  await m.mouse.move(gx, gy); await m.mouse.down(); await m.mouse.move(gx, gy + 150, { steps: 6 }); await m.waitForTimeout(350); await m.mouse.move(gx, gy + 320, { steps: 6 }); await m.mouse.up(); await m.waitForTimeout(500);
+  const h1 = (await box('#side')).height; check('HP: panel ditarik turun → peta penuh', await m.evaluate(() => __jelajah.SHEET.state === 'peek') && h1 < 140, 'tinggi ' + Math.round(h1));
+  check('HP: menu tetap terlihat saat panel turun', await m.locator('#side .mtabs').isVisible());
+  // tunggu keadaan panel benar-benar berganti (runner CI lambat), bukan jeda tetap
+  const sheetIs = st => m.waitForFunction(x => __jelajah.SHEET.state === x, st, { timeout: 5000 }).then(() => true, () => false);
+  await m.click('#side .grab'); await sheetIs('half'); await m.waitForTimeout(450); await m.click('#side .grab'); const full = await sheetIs('full');
+  const tall = await m.waitForFunction(h => document.querySelector('#side').getBoundingClientRect().height > h, bodyB.height * 0.9, { timeout: 5000 }).then(() => true, () => false);
+  check('HP: ketuk pegangan → panel penuh', full && tall);
+  await m.evaluate(() => __jelajah.setSheet('peek')); await m.waitForTimeout(400);
+  // GPS
+  await m.click('#c-loc'); await m.waitForFunction(() => __jelajah.st.user && __jelajah.st.user.src === 'gps', null, { timeout: T });
+  const u1 = await m.evaluate(() => __jelajah.st.user);
+  check('GPS: lat/lon diproyeksikan tepat ke peta skala nyata', Math.abs(u1.pos[0] - 2.2) < 0.15 && Math.abs(u1.pos[1] + 4.4) < 0.15 && /^dekat /.test(u1.name), JSON.stringify(u1.pos));
+  check('GPS: batas kawasan diambil dari OpenStreetMap', osmHits === 1 && await m.evaluate(() => __jelajah.GPS.src === 'osm'));
+  await ctx.setGeolocation({ latitude: -7.29700, longitude: 112.73800 }); await m.waitForFunction(p => { const u = __jelajah.st.user; return u && u.src === 'gps' && (u.pos[0] !== p[0] || u.pos[1] !== p[1]); }, u1.pos, { timeout: T });
+  check('GPS: posisi berpindah mengikuti pengguna', true);
+  await ctx.setGeolocation({ latitude: -7.2650, longitude: 112.7500 }); await m.waitForFunction(() => __jelajah.GPS.last && __jelajah.GPS.last.out > 1000, null, { timeout: T });
+  check('GPS: di luar KBS tidak dipaksa masuk peta', await m.evaluate(() => !__jelajah.st.user || __jelajah.st.user.src !== 'gps'));
+  await ctx.close();
 }
 check('tanpa error JavaScript', !errors.length, errors.slice(0, 3).join(' | '));
 console.log(`${pass} lulus, ${fail} gagal`);
