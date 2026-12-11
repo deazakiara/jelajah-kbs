@@ -11,7 +11,7 @@ let page;
 if (mode === 'scene') {
   page = `<title>scene test</title><style>html,body{margin:0;height:100%}#scene{position:fixed;inset:0}</style><div id="scene"></div>${importmap}<script type="module">${IMPORTS}${r('data.js')}\n${r('scene.js')}\nconst S = createScene(document.getElementById('scene'), {}); window.S=S; S.overview(0.01);</script>`;
 } else if (mode === 'web') {
-  page = r('head-web.html') + `<style>\n${fontsCss()}${r('web.css')}\n</style>\n` + r('icons.html') + r('web.html') + `\n${importmap}\n<script type="module">\n${IMPORTS}${r('data.js')}\n${r('scene.js')}\n${r('core.js')}\n${r('planner.js')}\n${r('backend.js')}\n${r('webui.js')}\n</script>\n`;
+  page = r('head-web.html') + `<style>\n${fontsCss()}${r('web.css')}\n</style>\n` + r('icons.html') + r('web.html') + `\n${importmap}\n<script type="module">\n${IMPORTS}${r('data.js')}\n${r('scene.js')}\n${r('core.js')}\n${r('planner.js')}\n${r('backend.js')}\n${r('landing3d.js')}\n${r('webui.js')}\n</script>\n`;
 } else {
   page = r('head.html') + `<style>\n${fontsCss()}${r('style.css')}\n</style>\n` + r('icons.html') + r('body.html') + `\n${importmap}\n<script type="module">\n${IMPORTS}${r('data.js')}\n${r('scene.js')}\n${r('core.js')}\n${r('planner.js')}\n${r('ui.js')}\n</script>\n`;
 }
