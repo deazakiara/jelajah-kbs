@@ -1,5 +1,5 @@
-# Project Supabase gratis dijeda bila 7 hari tanpa aktivitas. Ping ringan tiap 3 hari supaya demo tetap hidup.
-# Variables: SUPABASE_URL, SUPABASE_ANON_KEY
+# Project Supabase gratis dijeda bila 7 hari tanpa aktivitas. Ping ringan tiap 3 hari supaya website tetap hidup.
+# Memakai Variables SUPABASE_URL / SUPABASE_ANON_KEY kalau diisi, kalau tidak dibaca dari jelajah.config.json.
 name: Supabase keep-alive
 
 on:
@@ -10,10 +10,15 @@ on:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    if: ${{ vars.SUPABASE_URL != '' }}
     steps:
+      - uses: actions/checkout@v4
       - name: Ping REST API
+        env:
+          URL_VAR: ${{ vars.SUPABASE_URL }}
+          KEY_VAR: ${{ vars.SUPABASE_ANON_KEY }}
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' "${{ vars.SUPABASE_URL }}/rest/v1/destinations?select=id&limit=1" \
-            -H "apikey: ${{ vars.SUPABASE_ANON_KEY }}")
+          URL="${URL_VAR:-$(jq -r '.supabaseUrl // empty' jelajah.config.json)}"
+          KEY="${KEY_VAR:-$(jq -r '.supabaseAnonKey // empty' jelajah.config.json)}"
+          if [ -z "$URL" ]; then echo "Supabase belum dikonfigurasi, ping dilewati."; exit 0; fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/rest/v1/destinations?select=id&limit=1" -H "apikey: $KEY")
           echo "HTTP $code"; test "$code" = "200"

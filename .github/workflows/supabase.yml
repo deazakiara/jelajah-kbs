@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   supabase:
+    if: ${{ vars.SUPABASE_PROJECT_REF != '' }}
     runs-on: ubuntu-latest
     environment: production
     env:

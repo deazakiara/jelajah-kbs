@@ -1,0 +1,6 @@
+{
+  "supabaseUrl": "https://wrlcuxysuqwhccjmbakc.supabase.co",
+  "supabaseAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndybGN1eHlzdXF3aGNjam1iYWtjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQzNDkxOTgsImV4cCI6MjEwOTkyNTE5OH0.kh3Awt2YFvJlubS3jRr8PfcpD6x18BihJt-tD7H9ihE",
+  "destination": "kbs",
+  "showDemoAccounts": false
+}

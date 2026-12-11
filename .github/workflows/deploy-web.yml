@@ -1,6 +1,10 @@
-# Build website lalu kirim ke server CloudPanel lewat SSH (rsync) setiap ada push ke main.
-# Secrets  : SSH_HOST, SSH_USER, SSH_PRIVATE_KEY, DEPLOY_PATH, (opsional) SSH_PORT, SSH_KNOWN_HOSTS
-# Variables: SUPABASE_URL, SUPABASE_ANON_KEY, SITE_URL
+# Build website lalu kirim ke server CloudPanel setiap ada push ke main.
+# Pilih SATU cara kirim (isi di GitHub → Settings → Secrets and variables → Actions → Secrets):
+#   FTP (paling mudah) : FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, (opsional) FTP_PROTOCOL = ftps | ftp, FTP_DIR
+#   SSH + rsync        : SSH_HOST, SSH_USER, SSH_PRIVATE_KEY, DEPLOY_PATH, (opsional) SSH_PORT, SSH_KNOWN_HOSTS
+# Kalau dua-duanya diisi, SSH yang dipakai. Kalau belum ada yang diisi, build tetap jalan lalu deploy dilewati.
+# Konfigurasi Supabase dibaca dari jelajah.config.json (nilainya publik). Variables SUPABASE_URL / SUPABASE_ANON_KEY
+# di GitHub, kalau diisi, menimpa file itu. SITE_URL (opsional) dipakai untuk cek website setelah deploy.
 name: Deploy website
 
 on:
@@ -10,6 +14,7 @@ on:
       - 'src/**'
       - 'assets/**'
       - 'deploy.mjs'
+      - 'tools/fonts.mjs'
       - 'kbs_data.json'
       - 'package.json'
       - 'package-lock.json'
@@ -25,6 +30,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     environment: production
+    env:
+      SITE_URL: ${{ vars.SITE_URL || 'https://kbs.cloudcomp.my.id' }}
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,14 +52,21 @@ jobs:
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
-          SITE_URL: ${{ vars.SITE_URL }}
-        run: node deploy.mjs
+        run: node deploy.mjs "$SITE_URL"
 
+      - name: Pilih cara kirim
+        id: mode
+        run: |
+          if [ -n "$SSH_HOST" ]; then echo "mode=ssh" >> "$GITHUB_OUTPUT"; echo "Kirim lewat SSH (rsync)";
+          elif [ -n "$FTP_SERVER" ]; then echo "mode=ftp" >> "$GITHUB_OUTPUT"; echo "Kirim lewat FTP";
+          else echo "mode=none" >> "$GITHUB_OUTPUT"; echo "::warning::Secrets deploy belum diisi (FTP_* atau SSH_*). Build berhasil, tapi website tidak dikirim ke server. Lihat docs/DEPLOY.md."; fi
+
+      # ---------- cara 1: SSH + rsync ----------
       - name: Siapkan kunci SSH
+        if: steps.mode.outputs.mode == 'ssh'
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
-          SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
         run: |
           install -m 700 -d ~/.ssh
@@ -59,19 +75,35 @@ jobs:
           if [ -n "$SSH_KNOWN_HOSTS" ]; then printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts; else ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" > ~/.ssh/known_hosts; fi
 
       - name: Upload ke server (rsync)
+        if: steps.mode.outputs.mode == 'ssh'
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
         run: |
           rsync -az --delete --human-readable --stats \
-            --exclude '.well-known/' --exclude '.user.ini' \
+            --exclude '.well-known/' --exclude '.user.ini' --exclude '.ftp-deploy-sync-state.json' \
             -e "ssh -i ~/.ssh/deploy_key -p $SSH_PORT -o StrictHostKeyChecking=yes" \
             dist/deploy/ "$SSH_USER@$SSH_HOST:${DEPLOY_PATH%/}/"
 
+      # ---------- cara 2: FTP ----------
+      - name: Upload ke server (FTP)
+        if: steps.mode.outputs.mode == 'ftp'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ${{ secrets.FTP_PROTOCOL || 'ftps' }}
+          local-dir: ./dist/deploy/
+          server-dir: ${{ secrets.FTP_DIR || './' }}
+          exclude: |
+            **/.well-known/**
+            .user.ini
+
       - name: Cek website
-        if: ${{ vars.SITE_URL != '' }}
+        if: steps.mode.outputs.mode != 'none'
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' "${{ vars.SITE_URL }}/config.js")
-          echo "config.js → HTTP $code"; test "$code" = "200"
+          sleep 5
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/")
+          echo "$SITE_URL → HTTP $code"; test "$code" = "200"

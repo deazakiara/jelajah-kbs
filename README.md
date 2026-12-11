@@ -4,17 +4,20 @@ Peta 3D interaktif + pemandu AI "Kobi" untuk Kebun Binatang Surabaya. Pengunjung
 
 Prototype lomba oleh Kelompok Gass poll · 2026.
 
-- Website: https://chelsea.cloudcomp.my.id
+- Website: https://kbs.cloudcomp.my.id
+- Repository: https://github.com/deazakiara/kbs-depd (push ke `main` → GitHub Actions build, tes, lalu deploy otomatis; lihat `docs/DEPLOY.md`)
 - Tanpa backend pun bisa dicoba (mode demo): `npm install && npm run deploy && npm run preview`
 
 ## Tim
 
-| Nama | NIM | Peran |
-|---|---|---|
-| _isi nama_ | _isi NIM_ | _mis. frontend & peta 3D_ |
-| _isi nama_ | _isi NIM_ | _mis. backend Supabase & CI/CD_ |
-| _isi nama_ | _isi NIM_ | _mis. UI/UX & Figma_ |
-| _isi nama_ | _isi NIM_ | _mis. riset lapangan & data KBS_ |
+| Nama | Peran |
+|---|---|
+| Precious Nathan | Project manager |
+| Hafizd Dharma Saputra Hardiono | Backend |
+| Febby Rudhieta Dharmawan | Backend |
+| Gregory Edgard Christian | Frontend |
+| Matahari Dea Zakiara | PIC UI/UX |
+| Chelsea Deanna Husin | UI/UX & frontend |
 
 ## Progress fitur (per 16 November 2026)
 
