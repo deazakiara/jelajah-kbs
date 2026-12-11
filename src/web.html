@@ -6,7 +6,6 @@
   <header class="lnav">
     <div class="wrap lnav-in">
       <a class="logo" href="#top" data-go="landing"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#i-kobi"/></svg><span>Jelajah</span><em>KBS</em></a>
-      <nav class="lnav-links" aria-label="Bagian halaman"><a href="#perjalanan">Perjalanan</a><a href="#fitur">Fitur</a><a href="#cara">Cara kerja</a></nav>
       <div class="lnav-cta"><button class="btn ghost" data-auth="masuk">Masuk</button><button class="btn primary" data-auth="daftar">Daftar gratis</button></div>
     </div>
   </header>
@@ -29,75 +28,6 @@
       </div>
     </section>
 
-    <section class="stats wrap" aria-label="KBS dalam angka">
-      <div><b>1916</b><span>tahun berdiri</span></div>
-      <div><b>±15 ha</b><span>luas kawasan</span></div>
-      <div><b>211</b><span>spesies satwa</span></div>
-      <div><b>33</b><span>zona di peta</span></div>
-      <div><b>Rp15.000</b><span>tiket masuk</span></div>
-    </section>
-
-    <section id="perjalanan" class="journey" aria-label="Perjalanan satu hari di KBS">
-      <div class="j-stage">
-        <div class="slot" id="slot-journey"></div>
-        <div class="j-shade" aria-hidden="true"></div>
-        <div class="j-clock" aria-hidden="true"><span id="j-time">08.00</span><small id="j-phase">pagi</small></div>
-        <ol class="j-rail" aria-hidden="true"><li data-i="0"><span>Mulai</span></li><li data-i="1"><span>Pintu Utama</span></li><li data-i="2"><span>Komodo</span></li><li data-i="3"><span>Sabana Afrika</span></li><li data-i="4"><span>Pulau Bekantan</span></li><li data-i="5"><span>Sampai jumpa</span></li></ol>
-      </div>
-      <div class="j-steps">
-        <div class="j-step j-intro" data-step="0"><div class="j-card"><p class="j-eyebrow">Perjalanan satu hari</p><h2 class="j-giant">Satu hari<br>di KBS</h2><p>Scroll pelan-pelan. Kita mulai dari gerbang jam 08.00 sampai langit KBS gelap.</p></div></div>
-        <div class="j-step" data-step="1"><div class="j-card"><p class="j-eyebrow">01 · 08.00 · Pintu Utama</p><h3>Sura dan Baya menyambut di depan.</h3><p>Patung hiu dan buaya di gerbang ini adalah asal-usul nama Surabaya. Papan QR pertama ada di sini.</p></div></div>
-        <div class="j-step" data-step="2"><div class="j-card"><p class="j-eyebrow">02 · 09.30 · Kompleks Komodo</p><h3>Delapan kandang komodo dalam satu kompleks.</h3><p>KBS pernah merawat 134 komodo, populasi di luar habitat aslinya yang terbesar di dunia.</p></div></div>
-        <div class="j-step" data-step="3"><div class="j-card"><p class="j-eyebrow">03 · 11.00 · Sabana Afrika</p><h3>Jerapah, zebra, dan burung unta di padang terbuka.</h3><p>Cek jadwal feeding jerapah di aplikasi, lalu ikuti rutenya dari posisimu.</p></div></div>
-        <div class="j-step" data-step="4"><div class="j-card"><p class="j-eyebrow">04 · 14.30 · Pulau Bekantan</p><h3>Keliling Pulau Bekantan naik perahu.</h3><p>Di pulau itu bekantan tinggal bersama rusa Bawean, satwa endemik Jawa Timur.</p></div></div>
-        <div class="j-step" data-step="5"><div class="j-card"><p class="j-eyebrow">05 · 18.00 · Sampai jumpa</p><h3>Gerbang sudah tutup, petanya tetap di HP-mu.</h3><p>KBS buka setiap hari 08.00–16.00. Favorit, rencana, dan paspor satwamu tersimpan untuk kunjungan berikutnya.</p><button class="btn primary lg" data-auth="daftar">Mulai jelajah <svg class="ico"><use href="#i-arrowr"/></svg></button></div></div>
-      </div>
-    </section>
-
-    <section id="fitur" class="features wrap">
-      <div class="f-head">
-        <h2>Enam fitur untuk keliling KBS</h2>
-        <p>Pengunjung KBS paling sering mengeluh susah mencari fasilitas dan bingung mau ke kandang mana dulu. Kami membuat fitur ini untuk dua hal itu.</p>
-      </div>
-      <ul class="f-grid">
-        <li class="fcard" style="--c:var(--leaf)">
-          <div class="fv" data-vignette="peta"><canvas aria-hidden="true"></canvas><span class="sign fv-fallback" aria-hidden="true"><svg class="ico"><use href="#i-cube"/></svg></span></div>
-          <div class="fbody"><h3><span class="sign" aria-hidden="true"><svg class="ico"><use href="#i-cube"/></svg></span>Peta 3D</h3><p>Semua 33 zona dan 28 fasilitas ada di peta, lengkap dengan satwanya. Kamu bisa memutar petanya, atau pindah ke tampilan 2D kalau lebih suka peta datar.</p><span class="snip">Kompleks Komodo · 8 kandang</span></div>
-        </li>
-        <li class="fcard" style="--c:var(--water)">
-          <div class="fv" data-vignette="qr"><canvas aria-hidden="true"></canvas><span class="sign fv-fallback" aria-hidden="true"><svg class="ico"><use href="#i-qr"/></svg></span></div>
-          <div class="fbody"><h3><span class="sign" aria-hidden="true"><svg class="ico"><use href="#i-qr"/></svg></span>Posisi dari papan QR</h3><p>Tiap papan QR di KBS menyimpan titik lokasinya. Begitu kamu scan, peta menandai posisimu tanpa GPS.</p><span class="snip">Kamu di Gerbang Utama</span></div>
-        </li>
-        <li class="fcard" style="--c:var(--mango-deep)">
-          <div class="fv" data-vignette="kobi"><canvas aria-hidden="true"></canvas><span class="sign fv-fallback" aria-hidden="true"><svg class="ico"><use href="#i-chat"/></svg></span></div>
-          <div class="fbody"><h3><span class="sign" aria-hidden="true"><svg class="ico"><use href="#i-chat"/></svg></span>Kobi, pemandu AI</h3><p>Tanya Kobi seperti bertanya ke petugas, misalnya letak toilet terdekat atau jam feeding jerapah. Kobi menjawab dari data KBS dan menyertakan tombol rute.</p><span class="snip">"Toilet terdekat 1 menit jalan kaki."</span></div>
-        </li>
-        <li class="fcard" style="--c:#ff6a2b">
-          <div class="fv" data-vignette="rute"><canvas aria-hidden="true"></canvas><span class="sign fv-fallback" aria-hidden="true"><svg class="ico"><use href="#i-route"/></svg></span></div>
-          <div class="fbody"><h3><span class="sign" aria-hidden="true"><svg class="ico"><use href="#i-route"/></svg></span>Rute dan rencana kunjungan</h3><p>Pilih durasi 1 sampai 5 jam dan satwa yang ingin kamu lihat, lalu Jelajah KBS menyusun urutannya. Ada pilihan rute tanpa tangga untuk kursi roda dan stroller.</p><span class="snip">2 jam · 7 zona · 810 m</span></div>
-        </li>
-        <li class="fcard" style="--c:var(--coral)">
-          <div class="fv" data-vignette="info"><canvas aria-hidden="true"></canvas><span class="sign fv-fallback" aria-hidden="true"><svg class="ico"><use href="#i-megaphone"/></svg></span></div>
-          <div class="fbody"><h3><span class="sign" aria-hidden="true"><svg class="ico"><use href="#i-megaphone"/></svg></span>Kabar dari pengelola</h3><p>Petugas KBS bisa menandai wahana yang tutup atau jalur yang sedang diperbaiki. Peta dan rute di HP-mu ikut menyesuaikan.</p><span class="snip">Jembatan Cinta ditutup · rute +60 m</span></div>
-        </li>
-        <li class="fcard" style="--c:var(--plum)">
-          <div class="fv" data-vignette="paspor"><canvas aria-hidden="true"></canvas><span class="sign fv-fallback" aria-hidden="true"><svg class="ico"><use href="#i-stamp"/></svg></span></div>
-          <div class="fbody"><h3><span class="sign" aria-hidden="true"><svg class="ico"><use href="#i-stamp"/></svg></span>Paspor satwa</h3><p>Centang satwa yang sudah kamu lihat dan kumpulkan semuanya, dari komodo sampai jalak bali.</p><span class="snip">12 dari 48 satwa</span></div>
-        </li>
-      </ul>
-    </section>
-
-    <section id="cara" class="how">
-      <div class="wrap">
-        <h2>Cara memakainya</h2>
-        <ol class="how-steps">
-          <li><span class="stopn">1</span><h3>Scan QR</h3><p>Di papan informasi dekat pintu masuk dan titik-titik utama.</p></li>
-          <li><span class="stopn">2</span><h3>Masuk atau daftar</h3><p>Sekali saja. Favorit, rencana, dan paspor satwamu tersimpan.</p></li>
-          <li><span class="stopn">3</span><h3>Jelajahi</h3><p>Ikuti rute, tanya Kobi, dan cek jadwal feeding hari ini.</p></li>
-        </ol>
-      </div>
-    </section>
-
     <section class="endcta wrap">
       <h2>KBS buka setiap hari, 08.00–16.00 WIB</h2>
       <p>Tiket masuk Rp15.000, pembayaran non-tunai.</p>
@@ -109,7 +39,6 @@
     <div class="wrap lfoot-in">
       <div><a class="logo light" href="#top"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#i-kobi"/></svg><span>Jelajah</span><em>KBS</em></a><p>Prototype oleh Kelompok GASPOL. Data dari sumber publik 2023–2026 dan perlu diverifikasi pengelola.</p></div>
       <div><h4>Kebun Binatang Surabaya</h4><p>Jl. Setail No. 1, Darmo, Wonokromo, Surabaya 60241</p><p>(031) 5678703 · @surabayazoo</p></div>
-      <div><h4>Jelajah</h4><p><a href="#fitur">Fitur</a> · <a href="#cara">Cara kerja</a></p></div>
     </div>
   </footer>
 </div>
