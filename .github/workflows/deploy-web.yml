@@ -1,0 +1,193 @@
+# CI/CD website: setiap push ke main → tes lengkap → build → kirim ke server CloudPanel (kbs.cloudcomp.my.id).
+# Deploy hanya jalan kalau semua tes lulus.
+#
+# Cara kirim dipilih otomatis dari Secrets yang diisi (GitHub → Settings → Secrets and variables → Actions):
+#   1. SSH + kunci    : SSH_HOST, SSH_USER, SSH_PRIVATE_KEY, (opsional) SSH_PORT, SSH_KNOWN_HOSTS   → rsync
+#   2. SSH + password : SSH_HOST, SSH_USER, SSH_PASSWORD,    (opsional) SSH_PORT                    → scp + ekstrak
+#   3. FTP            : FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, (opsional) FTP_PROTOCOL = ftps | ftp, FTP_DIR
+# Urutan prioritas seperti di atas. Kalau belum ada yang diisi, tes + build tetap jalan lalu deploy dilewati.
+#
+# Folder situs di server (cara 1 dan 2): Variable atau Secret DEPLOY_PATH. Kalau kosong, dicari otomatis
+# di /home/*/htdocs/kbs.cloudcomp.my.id.
+# Variables opsional: SITE_URL (default https://kbs.cloudcomp.my.id), SUPABASE_URL dan SUPABASE_ANON_KEY
+# (menimpa jelajah.config.json).
+name: Deploy website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'tests/**'
+      - 'tools/**'
+      - 'deploy.mjs'
+      - 'build.mjs'
+      - 'kbs_data.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'jelajah.config.json'
+      - '.github/workflows/deploy-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+env:
+  SITE_URL: ${{ vars.SITE_URL || 'https://kbs.cloudcomp.my.id' }}
+  SITE_DOMAIN: kbs.cloudcomp.my.id
+
+jobs:
+  build:
+    name: Tes & build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Pasang Chromium untuk uji asap
+        run: npx playwright install --with-deps chromium
+
+      - name: Tes (itinerary + uji asap mode demo dan mock Supabase)
+        run: npm test
+
+      - name: Build dist/deploy untuk produksi
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: node deploy.mjs "$SITE_URL"
+
+      - name: Bungkus hasil build
+        run: tar -czf jelajah-kbs-deploy.tar.gz -C dist/deploy .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jelajah-kbs-deploy
+          path: jelajah-kbs-deploy.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    name: Kirim ke server
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || vars.DEPLOY_PATH }}
+      HAS_SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY != '' }}
+      HAS_SSH_PASSWORD: ${{ secrets.SSH_PASSWORD != '' }}
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: jelajah-kbs-deploy
+          path: .
+
+      - name: Pilih cara kirim
+        id: mode
+        run: |
+          if [ -n "$SSH_HOST" ] && [ "$HAS_SSH_KEY" = "true" ]; then m=ssh-key; echo "Kirim lewat SSH + kunci (rsync)";
+          elif [ -n "$SSH_HOST" ] && [ "$HAS_SSH_PASSWORD" = "true" ]; then m=ssh-password; echo "Kirim lewat SSH + password (scp)";
+          elif [ -n "$FTP_SERVER" ]; then m=ftp; echo "Kirim lewat FTP";
+          else m=none; echo "::warning::Secrets deploy belum diisi (SSH_* atau FTP_*). Tes dan build berhasil, tapi website tidak dikirim ke server. Lihat docs/DEPLOY.md."; fi
+          echo "mode=$m" >> "$GITHUB_OUTPUT"
+
+      - name: Buka hasil build
+        if: steps.mode.outputs.mode == 'ssh-key' || steps.mode.outputs.mode == 'ftp'
+        run: mkdir -p dist/deploy && tar -xzf jelajah-kbs-deploy.tar.gz -C dist/deploy
+
+      # ---------- cara 1: SSH + kunci (rsync) ----------
+      - name: Siapkan kunci SSH
+        if: steps.mode.outputs.mode == 'ssh-key'
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts; else ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" > ~/.ssh/known_hosts; fi
+
+      - name: Upload ke server (rsync)
+        if: steps.mode.outputs.mode == 'ssh-key'
+        run: |
+          SSH="ssh -i $HOME/.ssh/deploy_key -p $SSH_PORT -o StrictHostKeyChecking=yes"
+          if [ -z "$DEPLOY_PATH" ]; then
+            DEPLOY_PATH=$($SSH "$SSH_USER@$SSH_HOST" "for d in /home/*/htdocs/$SITE_DOMAIN; do [ -d \"\$d\" ] && echo \"\$d\" && break; done" || true)
+          fi
+          if [ -z "$DEPLOY_PATH" ]; then echo "::error::Folder situs $SITE_DOMAIN tidak ditemukan. Isi Variable DEPLOY_PATH."; exit 1; fi
+          echo "Deploy ke: $DEPLOY_PATH"
+          rsync -az --delete --human-readable --stats \
+            --exclude '.well-known/' --exclude '.user.ini' --exclude '.ftp-deploy-sync-state.json' \
+            -e "$SSH" dist/deploy/ "$SSH_USER@$SSH_HOST:${DEPLOY_PATH%/}/"
+
+      # ---------- cara 2: SSH + password (scp lalu ekstrak di server) ----------
+      - name: Upload arsip ke server (scp)
+        if: steps.mode.outputs.mode == 'ssh-password'
+        uses: appleboy/scp-action@v1.0.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          port: ${{ secrets.SSH_PORT || '22' }}
+          source: jelajah-kbs-deploy.tar.gz
+          target: /tmp
+
+      - name: Ekstrak di server
+        if: steps.mode.outputs.mode == 'ssh-password'
+        uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          port: ${{ secrets.SSH_PORT || '22' }}
+          envs: DEPLOY_PATH,SITE_DOMAIN
+          script: |
+            set -eu
+            if [ -z "$DEPLOY_PATH" ]; then
+              for d in /home/*/htdocs/"$SITE_DOMAIN"; do
+                if [ -d "$d" ]; then DEPLOY_PATH="$d"; break; fi
+              done
+            fi
+            if [ -z "$DEPLOY_PATH" ] || [ ! -d "$DEPLOY_PATH" ] || [ ! -w "$DEPLOY_PATH" ]; then
+              echo "STOP: folder situs $SITE_DOMAIN tidak ditemukan / tidak bisa ditulis oleh user $(whoami)"; exit 1
+            fi
+            echo "Deploy ke: $DEPLOY_PATH"
+            find "$DEPLOY_PATH" -mindepth 1 -maxdepth 1 ! -name '.well-known' ! -name '.user.ini' -exec rm -rf -- {} +
+            tar --no-same-owner --no-same-permissions --no-overwrite-dir -xzf /tmp/jelajah-kbs-deploy.tar.gz -C "$DEPLOY_PATH"
+            rm -f /tmp/jelajah-kbs-deploy.tar.gz
+
+      # ---------- cara 3: FTP ----------
+      - name: Upload ke server (FTP)
+        if: steps.mode.outputs.mode == 'ftp'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ${{ secrets.FTP_PROTOCOL || 'ftps' }}
+          local-dir: ./dist/deploy/
+          server-dir: ${{ secrets.FTP_DIR || './' }}
+          exclude: |
+            **/.well-known/**
+            .user.ini
+
+      - name: Cek website
+        if: steps.mode.outputs.mode != 'none'
+        run: |
+          sleep 5
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/")
+          echo "$SITE_URL → HTTP $code"; test "$code" = "200"

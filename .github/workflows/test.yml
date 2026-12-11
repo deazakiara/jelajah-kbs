@@ -1,0 +1,30 @@
+# CI untuk branch selain main dan pull request: unit test itinerary, build website, lalu uji asap di Chromium
+# (mode demo + mock Supabase). Push ke main dites di dalam deploy-web.yml sebelum deploy, jadi tidak diulang di sini.
+name: Test
+
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Tes (itinerary, build, uji asap mode demo dan mock Supabase)
+        run: npm test
