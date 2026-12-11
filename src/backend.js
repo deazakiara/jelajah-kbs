@@ -25,6 +25,7 @@ const authMsg = error => {
   if (/already registered|already been registered|user already exists/i.test(m)) return 'Email ini sudah terdaftar. Silakan masuk.';
   const wait = m.match(/only request this after (\d+) seconds?/i); if (wait) return `Tunggu ${wait[1]} detik sebelum minta kode baru.`;
   if (/token has expired|otp.*expired|invalid.*(token|otp)|token.*invalid/i.test(m)) return 'Kode salah atau sudah kedaluwarsa. Cek lagi kodenya, atau kirim ulang kode.';
+  if (/error sending .*(email|mail)|sending rate limit|unexpected_failure/i.test(m)) return 'Email verifikasi belum bisa dikirim (layanan email sedang penuh). Akunmu belum dibuat, coba daftar lagi beberapa saat lagi.';
   if (/rate limit|too many/i.test(m)) return 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.';
   if (/password/i.test(m) && /least|short|weak/i.test(m)) return 'Kata sandi terlalu lemah. Pakai minimal 8 karakter.';
   if (/fetch|network|failed to/i.test(m)) return 'Tidak bisa terhubung ke server. Periksa koneksi internet.';
